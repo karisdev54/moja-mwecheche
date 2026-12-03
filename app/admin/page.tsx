@@ -7,6 +7,7 @@ import Badge from "@/components/Badge";
 import AdminNav from "@/components/AdminNav";
 import { useInbox } from "@/lib/inbox";
 import { Icon, Num, Tile } from "@/components/AdminUI";
+import { PhoneVerifyReminder } from "@/components/PhoneVerifySwitch";
 
 type Daily = { day: string; bookings: number; revenue: number };
 type Stats = {
@@ -182,7 +183,7 @@ export default function AdminHome() {
   const todo: { icon: string; text: string; href: string; urgent?: boolean }[] = [];
   if (inbox) {
     if (n0(inbox.reports_safety) > 0)
-      todo.push({ icon: "alert", text: `${plural(inbox.reports_safety, "safety report")} need you now`, href: "/admin/reports", urgent: true });
+      todo.push({ icon: "alert", text: `${plural(inbox.reports_safety, "safety report")} need you now`, href: "/admin/support", urgent: true });
     if (n0(inbox.drivers_pending) > 0)
       todo.push({ icon: "verify", text: `${plural(inbox.drivers_pending, "driver")} waiting for verification`, href: "/admin/verification" });
     if (n0(inbox.cars_pending) > 0)
@@ -192,7 +193,7 @@ export default function AdminHome() {
     if (n0(inbox.refunds_count) > 0)
       todo.push({ icon: "refund", text: `${plural(inbox.refunds_count, "refund")} to send, ${kes(n0(inbox.refunds_amount))}`, href: "/admin/refunds" });
     const plain = n0(inbox.reports_open) - n0(inbox.reports_safety);
-    if (plain > 0) todo.push({ icon: "flag", text: plural(plain, "open report"), href: "/admin/reports" });
+    if (plain > 0) todo.push({ icon: "flag", text: plural(plain, "open report"), href: "/admin/support" });
     if (n0(inbox.recon_issues) > 0)
       todo.push({ icon: "alert", text: `${plural(inbox.recon_issues, "money check")} need a look`, href: "/admin/reconcile" });
   }
@@ -201,34 +202,34 @@ export default function AdminHome() {
     title: string;
     items: { href: string; icon: string; title: string; sub: string; color: string; n?: number }[];
   }[] = [
-    {
-      title: "Operations",
-      items: [
-        { href: "/admin/verification", icon: "verify", title: "Verify drivers", sub: "Review documents", color: "#6366f1", n: inbox?.drivers_pending },
-        { href: "/admin/vehicles", icon: "car", title: "Vehicles", sub: "Approve logbooks and plates", color: "#0ea5e9", n: inbox?.cars_pending },
-        { href: "/admin/users", icon: "users", title: "Users", sub: "Search and suspend accounts", color: "#8b5cf6" },
-        { href: "/admin/bookings", icon: "list", title: "Bookings", sub: "Every booking, with filters", color: "#10b981" },
-        { href: "/admin/live", icon: "pin", title: "Live map", sub: "Drivers, requests and trips now", color: "#14b8a6" },
-      ],
-    },
-    {
-      title: "Money",
-      items: [
-        { href: "/admin/payouts", icon: "wallet", title: "Payouts", sub: "Pay driver requests", color: "#f59e0b", n: inbox?.payout_requests },
-        { href: "/admin/refunds", icon: "refund", title: "Refunds", sub: "Send money back", color: "#f43f5e", n: inbox?.refunds_count },
-        { href: "/admin/reconcile", icon: "check", title: "Money check", sub: "Does the money add up?", color: "#059669", n: inbox?.recon_issues },
-        { href: "/admin/stats", icon: "chart", title: "Overview", sub: "Revenue and trends", color: "#8b5cf6" },
-      ],
-    },
-    {
-      title: "Support",
-      items: [
-        { href: "/admin/reports", icon: "flag", title: "Reports", sub: "Problems from users", color: "#f97316", n: inbox?.reports_open },
-        { href: "/admin/notifications", icon: "bell", title: "Activity", sub: "What needs you, money in and out", color: "#06b6d4" },
-        { href: "/admin/team", icon: "users", title: "Admin team", sub: "Add and remove admins", color: "#8b5cf6" },
-      ],
-    },
-  ];
+      {
+        title: "Operations",
+        items: [
+          { href: "/admin/verification", icon: "verify", title: "Verify drivers", sub: "Review documents", color: "#6366f1", n: inbox?.drivers_pending },
+          { href: "/admin/vehicles", icon: "car", title: "Vehicles", sub: "Approve logbooks and plates", color: "#0ea5e9", n: inbox?.cars_pending },
+          { href: "/admin/users", icon: "users", title: "Users", sub: "Search and suspend accounts", color: "#8b5cf6" },
+          { href: "/admin/bookings", icon: "list", title: "Bookings", sub: "Every booking, with filters", color: "#10b981" },
+          { href: "/admin/live", icon: "pin", title: "Live map", sub: "Drivers, requests and trips now", color: "#14b8a6" },
+        ],
+      },
+      {
+        title: "Money",
+        items: [
+          { href: "/admin/payouts", icon: "wallet", title: "Payouts", sub: "Pay driver requests", color: "#f59e0b", n: inbox?.payout_requests },
+          { href: "/admin/refunds", icon: "refund", title: "Refunds", sub: "Send money back", color: "#f43f5e", n: inbox?.refunds_count },
+          { href: "/admin/reconcile", icon: "check", title: "Money check", sub: "Does the money add up?", color: "#059669", n: inbox?.recon_issues },
+          { href: "/admin/stats", icon: "chart", title: "Overview", sub: "Revenue and trends", color: "#8b5cf6" },
+        ],
+      },
+      {
+        title: "Support",
+        items: [
+          { href: "/admin/support", icon: "flag", title: "Reports", sub: "Problems from users", color: "#f97316", n: inbox?.reports_open },
+          { href: "/admin/notifications", icon: "bell", title: "Activity", sub: "What needs you, money in and out", color: "#06b6d4" },
+          { href: "/admin/team", icon: "users", title: "Admin team", sub: "Add and remove admins", color: "#8b5cf6" },
+        ],
+      },
+    ];
 
   return (
     <main className="min-h-screen bg-gray-50 p-4 pb-28">
@@ -285,7 +286,7 @@ export default function AdminHome() {
             <p className="text-[11px] text-white/70 mt-1">Daily revenue, last 14 days</p>
           </div>
         </section>
-
+        <PhoneVerifyReminder />
         <section className="space-y-2">
           <h2 className="text-sm font-bold uppercase tracking-wider text-gray-700">Needs your attention</h2>
           {todo.length === 0 ? (

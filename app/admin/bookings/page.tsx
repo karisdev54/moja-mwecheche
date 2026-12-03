@@ -6,6 +6,7 @@ import AdminNav from "@/components/AdminNav";
 import { Skeleton } from "@/components/Loader";
 import { Icon, Num, PageHeader, Tile } from "@/components/AdminUI";
 import Avatar from "@/components/Avatar";
+import { likeEscape } from "@/lib/sanitize";
 
 type B = {
   id: string;
@@ -146,7 +147,7 @@ export default function AdminBookingsPage() {
     if (allowed !== true) return;
     let active = true;
     supabase
-      .rpc("admin_bookings", { p_status: status, p_search: applied, p_limit: limit })
+      .rpc("admin_bookings", { p_status: status, p_search: likeEscape(applied), p_limit: limit })
       .then(({ data, error }) => {
         if (active) setRes({ key, rows: (data ?? []) as B[], error: error?.message ?? "" });
       });

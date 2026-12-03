@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { compressImage } from "@/lib/image";
+import { checkUpload } from "@/lib/filecheck";
 import PhotoPicker from "@/components/PhotoPicker";
 import Loader from "@/components/Loader";
 import { Icon, PageHeader, Pill, Tile } from "@/components/AdminUI";
@@ -16,11 +17,23 @@ const DOCS = [
   { type: "good_conduct", label: "Certificate of good conduct", hint: "Optional, but builds customer trust", required: false, icon: "verify", color: "#10b981" },
 ];
 
-const TIPS = ["Use good light and avoid glare", "Show all four corners of the document", "Make sure the text is readable", "Use your own documents only"];
+const TIPS = [
+  "Use good light and avoid glare",
+  "Show all four corners of the document",
+  "Make sure the text is readable",
+  "Use your own documents only",
+  "Photos (JPG, PNG or WebP) or PDF, up to 5 MB each",
+];
 const CAR_DOCS = ["Vehicle insurance", "NTSA inspection report", "Logbook or sales agreement", "Photo showing the registration plate", "PSV badge"];
 
 type Picked = { file: File; url: string | null };
 type Phase = "loading" | "form" | "pending" | "done";
+
+// Storage refusals are technical. Say what went wrong in words a driver understands.
+const uploadProblem = (m: string) =>
+  /row-level security|violates|mime|not allowed|too large|exceeded|payload/i.test(m)
+    ? "That file was not accepted. Use a clear photo (JPG, PNG or WebP) or a PDF under 5 MB."
+    : friendlyError(m);
 
 export default function VerifyPage() {
   const router = useRouter();
@@ -78,11 +91,18 @@ export default function VerifyPage() {
 
   const choose = async (type: string, f: File) => {
     setMsg("");
-    const ready = await compressImage(f);
-    if (ready.size > 5 * 1024 * 1024) {
-      setMsg("That file is too big. Please use a photo or a PDF under 5 MB.");
-      return;
+
+    let ready: File;
+    try {
+      ready = await compressImage(f);
+    } catch {
+      return setMsg("Could not read that photo. Please try another one.");
     }
+
+    // Checks the real contents, not just the name: a photo or a PDF, and not too big
+    const bad = await checkUpload(ready, { pdf: true, maxMb: 5 });
+    if (bad) return setMsg(bad);
+
     const old = picked[type];
     if (old?.url) URL.revokeObjectURL(old.url);
     const url = ready.type.startsWith("image/") ? URL.createObjectURL(ready) : null;
@@ -116,9 +136,9 @@ export default function VerifyPage() {
       const ext = f.type === "application/pdf" ? "pdf" : "jpg";
       const path = `${driverId}/${d.type}-${Date.now()}.${ext}`;
 
-      const up = await supabase.storage.from("driver-docs").upload(path, f);
+      const up = await supabase.storage.from("driver-docs").upload(path, f, { contentType: f.type, upsert: false });
       if (up.error) {
-        setMsg(friendlyError(up.error.message));
+        setMsg(uploadProblem(up.error.message));
         toast("Upload failed. Please try again.", { tone: "danger" });
         setBusy(false);
         setProg(0);

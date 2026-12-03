@@ -17,6 +17,9 @@ const csp = [
   "form-action 'self'",
   "object-src 'none'",
   "upgrade-insecure-requests",
+    "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com",
+  "img-src 'self' data: blob: https://*.mapbox.com https://*.supabase.co https://www.google-analytics.com https://www.googletagmanager.com",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.mapbox.com https://events.mapbox.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com",
 ].join("; ");
 
  
@@ -52,6 +55,12 @@ const nextConfig: NextConfig = {
     }
     return [
       { source: "/:path*", headers: base },
+            {
+        source:
+          "/:section(admin|dashboard|profile|activity|earnings|receipt|notifications|auth|driver|report|suspended|goodbye|reset-password|login|verify-phone)/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
+      
       {
         source: "/sw.js",
         headers: [

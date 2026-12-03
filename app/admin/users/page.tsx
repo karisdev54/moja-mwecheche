@@ -9,6 +9,8 @@ import { Empty, Icon, PageHeader, Pill, Stat } from "@/components/AdminUI";
 import { alertDialog, confirmDialog, promptDialog } from "@/lib/dialog";
 import { toast } from "@/lib/toast";
 import Avatar from "@/components/Avatar";
+import { likeEscape } from "@/lib/sanitize";
+
 type U = {
   id: string;
   full_name: string | null;
@@ -112,7 +114,7 @@ export default function UsersPage() {
   useEffect(() => {
     if (allowed !== true) return;
     let active = true;
-    supabase.rpc("admin_users", { p_search: applied, p_role: role, p_limit: limit }).then(({ data, error }) => {
+    supabase.rpc("admin_users", { p_search: likeEscape(applied), p_role: role, p_limit: limit }).then(({ data, error }) => {
       if (active) setRes({ key, rows: (data ?? []) as U[], error: error?.message ?? "" });
     });
     return () => {

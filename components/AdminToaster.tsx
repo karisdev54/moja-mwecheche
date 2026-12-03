@@ -24,9 +24,9 @@ export default function AdminToaster() {
     }
 
     if (n(inbox.reports_safety) > n(p.reports_safety)) {
-      toast("New safety report", { href: "/admin/reports", tone: "danger" });
+      toast("New safety report", { href: "/admin/support", tone: "danger" });
     } else if (n(inbox.reports_open) > n(p.reports_open)) {
-      toast("New report", { href: "/admin/reports" });
+      toast("New report", { href: "/admin/support" });
     }
     if (n(inbox.drivers_pending) > n(p.drivers_pending)) {
       toast("A driver is waiting for verification", { href: "/admin/verification" });

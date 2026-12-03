@@ -89,7 +89,7 @@ export default function ActivityPage() {
   const todo: { icon: string; text: string; href: string; urgent?: boolean }[] = [];
   if (inbox) {
     if (n0(inbox.reports_safety) > 0)
-      todo.push({ icon: "alert", text: `${plural(inbox.reports_safety, "safety report")} need you now`, href: "/admin/reports", urgent: true });
+      todo.push({ icon: "alert", text: `${plural(inbox.reports_safety, "safety report")} need you now`, href: "/admin/support", urgent: true });
     if (n0(inbox.drivers_pending) > 0)
       todo.push({ icon: "verify", text: `${plural(inbox.drivers_pending, "driver")} waiting for verification`, href: "/admin/verification" });
     if (n0(inbox.cars_pending) > 0)
@@ -99,7 +99,7 @@ export default function ActivityPage() {
     if (n0(inbox.refunds_count) > 0)
       todo.push({ icon: "refund", text: `${plural(inbox.refunds_count, "refund")} to send, ${kes(n0(inbox.refunds_amount))}`, href: "/admin/refunds" });
     const plain = n0(inbox.reports_open) - n0(inbox.reports_safety);
-    if (plain > 0) todo.push({ icon: "flag", text: plural(plain, "open report"), href: "/admin/reports" });
+    if (plain > 0) todo.push({ icon: "flag", text: plural(plain, "open report"), href: "/admin/support" });
     if (n0(inbox.recon_issues) > 0)
       todo.push({ icon: "alert", text: `${plural(inbox.recon_issues, "money check")} need a look`, href: "/admin/reconcile" });
   }

@@ -75,8 +75,10 @@ if (typeof window !== "undefined") {
       state = null;
       notAdmin = false;
       emit();
+      return;
     }
-    if (event === "SIGNED_IN") {
+    // A new session or a confirmed code can turn "not an admin" into "admin"
+    if (event === "SIGNED_IN" || event === "MFA_CHALLENGE_VERIFIED" || event === "TOKEN_REFRESHED") {
       notAdmin = false;
       if (subs.size > 0) {
         start();

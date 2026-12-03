@@ -76,8 +76,10 @@ const GROUPS: { title: string; items: Item[] }[] = [
   {
     title: "Support",
     items: [
-      { href: "/admin/reports", label: "Reports", icon: "flag", count: (i) => i.reports_open ?? 0 },
+      { href: "/admin/support", label: "Support desk", icon: "flag", count: (i) => i.reports_open ?? 0 },
       { href: "/admin/team", label: "Admin team", icon: "shield" },
+      { href: "/admin/security", label: "Security", icon: "lock" },
+      { href: "/admin/errors", label: "Errors", icon: "alert" },
     ],
   },
 ];
@@ -97,9 +99,8 @@ function NavList({ path, inbox, onNavigate }: { path: string; inbox: Inbox | nul
                 href={it.href}
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold transition-colors duration-200 active:scale-[0.98] ${
-                  active ? "bg-indigo-600 text-white shadow" : "text-gray-900 hover:bg-indigo-50"
-                }`}
+                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold transition-colors duration-200 active:scale-[0.98] ${active ? "bg-indigo-600 text-white shadow" : "text-gray-900 hover:bg-indigo-50"
+                  }`}
               >
                 <Icon name={it.icon} className="w-5 h-5" />
                 <span className="flex-1">{it.label}</span>
@@ -230,9 +231,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         <aside
           role="dialog"
           aria-label="Admin menu"
-          className={`absolute inset-y-0 left-0 w-72 max-w-[85vw] flex flex-col bg-white shadow-2xl transition-transform duration-300 ease-out ${
-            drawer ? "translate-x-0" : "-translate-x-full"
-          }`}
+          className={`absolute inset-y-0 left-0 w-72 max-w-[85vw] flex flex-col bg-white shadow-2xl transition-transform duration-300 ease-out ${drawer ? "translate-x-0" : "-translate-x-full"
+            }`}
         >
           <div className="flex items-center justify-between gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 border-b border-indigo-100">
             <div className="leading-tight">

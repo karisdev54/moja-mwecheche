@@ -1,17 +1,23 @@
 "use client";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
 
-// Sends already logged-in users from the home page to their dashboard
+// Looks for the saved login directly, so the home page never loads the database library.
+// The dashboard checks it properly, and sends anyone with an expired login to the login page.
 export default function AutoRedirect() {
   const router = useRouter();
-
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) router.replace("/dashboard");
-    });
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i) ?? "";
+        if (/^sb-.+-auth-token$/.test(key) && localStorage.getItem(key)) {
+          router.replace("/dashboard");
+          return;
+        }
+      }
+    } catch {
+      // storage blocked: the person just sees the home page
+    }
   }, [router]);
-
   return null;
 }

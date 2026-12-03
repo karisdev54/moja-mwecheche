@@ -5,12 +5,14 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import Brand from "@/components/Brand";
 import CarFields, { emptyCar, type CarState } from "@/components/CarFields";
+import Turnstile, { TURNSTILE_KEY } from "@/components/Turnstile";
 import { Icon } from "@/components/AdminUI";
 import { isNetworkError } from "@/lib/net";
-
+import { TERMS_VERSION } from "@/lib/legal";
 import {
   cleanName,
   emailProblem,
+  friendlyDbError,
   nameProblem,
   normalizePhone,
   normalizePlate,
@@ -52,9 +54,7 @@ function Field({
 }
 
 const inp = (err?: string, extra = "") =>
-  `w-full border-2 rounded-xl p-3 pl-12 bg-white transition-shadow focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 ${
-    err ? "border-red-500" : "border-indigo-200"
-  } ${extra}`;
+  `w-full border-2 rounded-xl p-3 pl-12 bg-white transition-shadow ${err ? "border-red-500" : "border-indigo-200"} ${extra}`;
 
 type Mode = "login" | "signup" | "forgot";
 type Errs = {
@@ -66,10 +66,13 @@ type Errs = {
   car?: string;
 };
 
-// Turns Supabase's technical messages into plain language
+// Turns technical messages into plain language
 function friendly(m: string): string {
+  if (isNetworkError(m)) return "Network error. Check your internet connection and try again.";
   const s = m.toLowerCase();
-  if (s.includes("invalid login")) return "Wrong email or password. If you signed up with Google, tap Continue with Google, or choose Forgot password to create a password.";
+  if (s.includes("captcha")) return "The security check did not pass. Please try again.";
+  if (s.includes("invalid login"))
+    return "Wrong email or password. If you signed up with Google, tap Continue with Google, or choose Forgot password to create a password.";
   if (s.includes("email not confirmed")) return "Please confirm your email first. Check your inbox.";
   if (s.includes("already registered") || s.includes("already been registered"))
     return "That email already has an account. Try logging in, or use Continue with Google.";
@@ -78,9 +81,15 @@ function friendly(m: string): string {
   if (s.includes("rate limit") || s.includes("too many") || s.includes("seconds"))
     return "Too many attempts. Please wait a few minutes and try again.";
   if (s.includes("weak") || s.includes("easy to guess")) return "That password is too easy to guess. Try a longer one.";
-  if (isNetworkError(m)) return "Network error. Check your internet connection and try again.";
-  return m;
+  return friendlyDbError(m);
+}
 
+// A link can carry any text in "error_description", so never show it. Only two fixed messages are ever used.
+function linkError(raw: string | null): string {
+  if (!raw) return "";
+  return /expired|invalid|otp/i.test(raw)
+    ? "That link is invalid or has expired. Please request a new one."
+    : "Sign-in did not finish. Please try again.";
 }
 
 const TAGLINE: Record<Mode, string> = {
@@ -104,15 +113,31 @@ function LoginForm() {
   const [agree, setAgree] = useState(false);
   const [car, setCar] = useState<CarState>(emptyCar);
   const [errs, setErrs] = useState<Errs>({});
-  const [error, setError] = useState(params.get("error_description") ?? "");
+  const [error, setError] = useState(() => linkError(params.get("error_description")));
   const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
   const [socialBusy, setSocialBusy] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
+  const [captcha, setCaptcha] = useState("");
+  const [capReset, setCapReset] = useState(0);
 
   const busy = loading || socialBusy;
   const setErr = (k: keyof Errs, v?: string) => setErrs((e) => ({ ...e, [k]: v }));
   const phoneNorm = normalizePhone(phone);
+
+  // A security-check token works once, so ask for a fresh one after every attempt
+  const rotateCaptcha = () => {
+    setCaptcha("");
+    setCapReset((n) => n + 1);
+  };
+
+  const needsCheck = () => {
+    if (TURNSTILE_KEY && !captcha) {
+      setError("Please wait for the security check to finish, then try again.");
+      return true;
+    }
+    return false;
+  };
 
   // Already logged in? Skip the form
   useEffect(() => {
@@ -165,6 +190,7 @@ function LoginForm() {
     setInfo("");
     setUnconfirmed(false);
     clearForm();
+    setCaptcha("");
     setMode(m);
   };
 
@@ -185,7 +211,7 @@ function LoginForm() {
         if (cp) next.car = cp;
       }
 
-      const pw = passwordProblem(password, false);
+      const pw = passwordProblem(password, false, email);
       if (pw) next.password = pw;
       if (!agree) next.agree = "Please accept the Terms and Privacy Policy.";
     } else if (mode === "login") {
@@ -203,12 +229,18 @@ function LoginForm() {
     setInfo("");
     setUnconfirmed(false);
     if (!validate()) return;
+    if (needsCheck()) return;
 
     const cleanEmail = email.trim().toLowerCase();
     setLoading(true);
 
     if (mode === "signup" && phoneNorm) {
-      const { data: free } = await supabase.rpc("phone_available", { p_phone: phoneNorm });
+      const { data: free, error: pe } = await supabase.rpc("phone_available", { p_phone: phoneNorm });
+      // Only stop for a network problem or a rate limit. The database still guards uniqueness at the end.
+      if (pe && (isNetworkError(pe.message) || /too many/i.test(pe.message))) {
+        setLoading(false);
+        return setError(friendly(pe.message));
+      }
       if (free === false) {
         setLoading(false);
         setErr("phone", "That phone number is already registered. Try logging in.");
@@ -216,12 +248,14 @@ function LoginForm() {
       }
     }
 
+    const token = captcha || undefined;
     const result =
       mode === "signup"
         ? await supabase.auth.signUp({
             email: cleanEmail,
             password,
             options: {
+              captchaToken: token,
               data: {
                 full_name: cleanName(fullName),
                 role,
@@ -229,12 +263,14 @@ function LoginForm() {
                 has_car: car.has,
                 car_plate: car.has ? normalizePlate(car.plate) : null,
                 car_details: car.has ? car.details.trim() || null : null,
+                terms_version: TERMS_VERSION,
               },
               emailRedirectTo: `${window.location.origin}/dashboard`,
             },
           })
-        : await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+        : await supabase.auth.signInWithPassword({ email: cleanEmail, password, options: { captchaToken: token } });
     setLoading(false);
+    rotateCaptcha();
 
     if (result.error) {
       if (/not confirmed/i.test(result.error.message)) setUnconfirmed(true);
@@ -249,7 +285,7 @@ function LoginForm() {
     if (mode === "signup" && !result.data.session) {
       clearForm();
       setMode("login");
-      setInfo("Account created. Check your email and click the confirmation link, then log in.");
+      setInfo("Account created. Check your email and click the confirmation link, then log in. We will then text a code to confirm your phone.");
       return;
     }
 
@@ -259,7 +295,13 @@ function LoginForm() {
   const resend = async () => {
     if (busy) return;
     setError("");
-    const { error: e } = await supabase.auth.resend({ type: "signup", email: email.trim().toLowerCase() });
+    if (needsCheck()) return;
+    const { error: e } = await supabase.auth.resend({
+      type: "signup",
+      email: email.trim().toLowerCase(),
+      options: { captchaToken: captcha || undefined },
+    });
+    rotateCaptcha();
     if (e) return setError(friendly(e.message));
     setUnconfirmed(false);
     setInfo("Confirmation email sent. Check your inbox and spam folder.");
@@ -271,13 +313,19 @@ function LoginForm() {
     setInfo("");
     const e = emailProblem(email);
     if (e) return setErr("email", e);
+    if (needsCheck()) return;
+
     setLoading(true);
     const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
       redirectTo: `${window.location.origin}/reset-password`,
+      captchaToken: captcha || undefined,
     });
     setLoading(false);
-    if (err && /rate|too many|seconds/i.test(err.message)) {
-      return setError("Please wait a minute before asking again.");
+    rotateCaptcha();
+
+    // A real failure is shown. Anything else gets the same message either way, so nobody can find out who has an account.
+    if (err && (isNetworkError(err.message) || /rate|too many|seconds|captcha/i.test(err.message))) {
+      return setError(friendly(err.message));
     }
     setInfo("If an account exists for that email, a reset link is on its way. Check your inbox and spam folder.");
   };
@@ -302,7 +350,7 @@ function LoginForm() {
     if (e) {
       if (socialTimer.current) clearTimeout(socialTimer.current);
       setSocialBusy(false);
-      setError(e.message);
+      setError(friendly(e.message));
     }
     // On success the browser leaves this page, so there is nothing more to do here
   };
@@ -406,6 +454,7 @@ function LoginForm() {
                     className={inp(errs.name)}
                     name="signup-name"
                     autoComplete="off"
+                    maxLength={60}
                     placeholder="Full name (first and last)"
                     value={fullName}
                     onChange={(e) => {
@@ -419,7 +468,7 @@ function LoginForm() {
                 <Field
                   icon="phone"
                   error={errs.phone}
-                  hint={phoneNorm && !errs.phone ? `Will be saved as ${phoneNorm}` : undefined}
+                  hint={phoneNorm && !errs.phone ? `Saved as ${phoneNorm}. We will text you a code to confirm it.` : undefined}
                 >
                   <input
                     className={inp(errs.phone)}
@@ -427,6 +476,7 @@ function LoginForm() {
                     type="tel"
                     inputMode="tel"
                     autoComplete="off"
+                    maxLength={20}
                     placeholder="Phone (e.g. 0712 345 678)"
                     value={phone}
                     onChange={(e) => {
@@ -457,6 +507,7 @@ function LoginForm() {
                 autoCapitalize="none"
                 autoCorrect="off"
                 autoComplete={mode === "signup" ? "off" : "username"}
+                maxLength={200}
                 placeholder="Email"
                 value={email}
                 onChange={(e) => {
@@ -471,10 +522,11 @@ function LoginForm() {
               <div className="space-y-1">
                 <Field icon="lock" error={errs.password}>
                   <input
-                    className={inp(errs.password, "stay")}
+                    className={inp(errs.password, "pr-12")}
                     name={mode === "login" ? "login-password" : "signup-password"}
                     type={showPw ? "text" : "password"}
                     autoComplete={mode === "login" ? "current-password" : "new-password"}
+                    maxLength={200}
                     placeholder={mode === "login" ? "Password" : "Password (8+ characters, letters and numbers)"}
                     value={password}
                     onChange={(e) => {
@@ -482,7 +534,7 @@ function LoginForm() {
                       setErr("password", undefined);
                     }}
                     onBlur={() =>
-                      mode === "signup" && password && setErr("password", passwordProblem(password, false) ?? undefined)
+                      mode === "signup" && password && setErr("password", passwordProblem(password, false, email) ?? undefined)
                     }
                   />
                   <button
@@ -543,6 +595,8 @@ function LoginForm() {
                 Resend the confirmation email
               </button>
             )}
+
+            <Turnstile onToken={setCaptcha} resetKey={capReset} />
 
             <button
               type="submit"

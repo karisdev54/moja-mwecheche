@@ -1,6 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { confirmDialog } from "@/lib/dialog";
-
+import { forgetThisDevice } from "@/lib/push";
 // Asks first, switches a driver offline (which stops location sharing), then shows the goodbye page.
 // By default the person stays signed in, so opening the app again is instant.
 // Returns false if the person chose to stay.
@@ -47,6 +47,10 @@ export async function exitApp(opts: { signOut?: boolean } = {}): Promise<boolean
     if (!ok) return false;
 
     if (isDriver) await supabase.from("drivers").update({ is_available: false }).eq("id", uid);
+  }
+  if (signOut) {
+    await forgetThisDevice();
+    await supabase.auth.signOut();
   }
 
   if (signOut) await supabase.auth.signOut();

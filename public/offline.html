@@ -28,14 +28,20 @@
     li { display: flex; align-items: center; gap: 10px; font-size: 13px; padding: 5px 0; }
     li svg { flex: none; color: #6366f1; }
     button { width: 100%; border: 0; border-radius: 16px; padding: 16px; font-size: 16px; font-weight: 700; color: #fff; cursor: pointer;
-             background: linear-gradient(90deg, #4338ca, #0e7490); }
-    button:active { transform: scale(.98); }
+             background: linear-gradient(90deg, #4338ca, #0e7490);
+             display: flex; align-items: center; justify-content: center; gap: 10px; }
+    button:active:not(:disabled) { transform: scale(.98); }
+    button:disabled { opacity: .75; cursor: not-allowed; }
+    .spin-btn { display: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; animation: spin .8s linear infinite; }
+    button.busy .spin-btn { display: inline-block; }
+    .msg { margin: 12px 0 0; font-size: 13px; font-weight: 700; color: #dc2626; }
+    .msg[hidden] { display: none; }
     .wait { margin: 14px 0 0; font-size: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }
     .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); border-top-color: #4338ca; animation: spin .8s linear infinite; }
     @keyframes ring { from { transform: scale(.7); opacity: .9; } to { transform: scale(1.7); opacity: 0; } }
     @keyframes spin { to { transform: rotate(360deg); } }
     @keyframes pop { from { opacity: 0; transform: scale(.9) translateY(20px); } to { opacity: 1; transform: none; } }
-    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+    @media (prefers-reduced-motion: reduce) { *:not(.spin-btn) { animation: none !important; } }
   </style>
 </head>
 <body>
@@ -57,18 +63,57 @@
         <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Turn airplane mode off</li>
         <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Move to a place with better signal</li>
       </ul>
-      <button onclick="location.reload()">Reload the page</button>
+      <button id="btn" type="button" onclick="tryNow()">
+        <span class="spin-btn"></span>
+        <span id="label">Reload the page</span>
+      </button>
+      <p id="msg" class="msg" hidden>Still no connection. Please try again.</p>
       <p class="wait"><span class="spin"></span>Checking the connection automatically</p>
     </div>
   </div>
   <script>
-    function check() {
-      fetch("/icon-192.png?ping=" + Date.now(), { method: "HEAD", cache: "no-store" })
-        .then(function (r) { if (r.ok) location.reload(); })
-        .catch(function () {});
+    var busy = false;
+
+    function ping() {
+      return fetch("/icon-192.png?ping=" + Date.now(), { method: "HEAD", cache: "no-store" })
+        .then(function (r) { return r.ok; })
+        .catch(function () { return false; });
     }
-    window.addEventListener("online", check);
-    setInterval(check, 4000);
+    function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+    function tryNow() {
+      if (busy) return;
+      busy = true;
+      var b = document.getElementById("btn");
+      var label = document.getElementById("label");
+      var msg = document.getElementById("msg");
+      b.disabled = true;
+      b.classList.add("busy");
+      label.textContent = "Checking...";
+      msg.hidden = true;
+
+      // Always at least about a second, so it is clear that something happened
+      Promise.all([ping(), wait(1200)]).then(function (res) {
+        if (res[0]) {
+          label.textContent = "Reloading...";
+          location.reload();
+          return;
+        }
+        b.disabled = false;
+        b.classList.remove("busy");
+        label.textContent = "Reload the page";
+        msg.hidden = false;
+        busy = false;
+      });
+    }
+
+    // Quietly checks in the background and reloads by itself when the connection comes back
+    function auto() {
+      if (busy) return;
+      ping().then(function (ok) { if (ok && !busy) location.reload(); });
+    }
+    window.addEventListener("online", auto);
+    setInterval(auto, 4000);
   </script>
 </body>
 </html>

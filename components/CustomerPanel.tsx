@@ -1,15 +1,21 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { supabase } from "@/lib/supabase";
 import PlaceSearch from "@/components/PlaceSearch";
-import MapPicker from "@/components/MapPicker";
 import PlateBadge from "@/components/PlateBadge";
 import JobTracker from "@/components/JobTracker";
 import SafetyButton from "@/components/SafetyButton";
+import DriverLateBox from "@/components/DriverLateBox";
 import { fmtMinutes, getRoute, type LngLat, type Place, type RouteView } from "@/lib/mapbox";
 import { alertDialog, confirmDialog } from "@/lib/dialog";
 import { friendlyError } from "@/lib/net";
+import { toMsisdn } from "@/lib/phone";
+import { previewCancelFee, previewPrice } from "@/lib/money";
 import { Icon, PersonRow } from "@/components/AdminUI";
+
+// The map picker is heavy, so it is only loaded when someone opens it
+const MapPicker = dynamic(() => import("@/components/MapPicker"), { ssr: false });
 
 const TASKS = ["Airport transfer", "Wedding / event", "Business trip", "Errand / delivery", "Other"];
 
@@ -26,6 +32,7 @@ const ACTIVE = ["requested", "accepted", "in_progress"];
 
 type Vehicle = "driver_car" | "customer_car";
 type Timing = "now" | "later";
+type PickMode = "me" | "other";
 
 type Booking = {
   id: string;
@@ -33,10 +40,13 @@ type Booking = {
   scheduled_at: string;
   duration_hours: number;
   destination: string | null;
+  pickup_address: string | null;
   price: number;
   status: string;
   refund_status: string;
   paid: boolean;
+  paid_at: string | null;
+  arrived_at: string | null;
   driver_id: string | null;
   driver: {
     full_name: string | null;
@@ -56,6 +66,8 @@ type Booking = {
   pin?: string | null;
 };
 
+type Pricing = { per_km: number; min_fare: number; cancel_fee: number; cancel_free_hours: number; driver_late_min: number };
+
 const pad = (n: number) => String(n).padStart(2, "0");
 const toLocalInput = (d: Date) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -65,13 +77,12 @@ const nowMs = () => Date.now();
 const nowIso = () => new Date(nowMs()).toISOString();
 const minLaterInput = () => toLocalInput(new Date(nowMs() + 60 * 60 * 1000));
 const isTooSoon = (iso: string) => new Date(iso).getTime() < nowMs() + 55 * 60 * 1000;
+
+// The fee shown to the customer comes from the same rule the database uses (see lib/money.ts)
 const cancelFeeFor = (
   b: { paid: boolean; driver_id: string | null; scheduled_at: string; price: number },
   p: { cancel_fee: number; cancel_free_hours: number }
-) =>
-  b.paid && b.driver_id && nowMs() > new Date(b.scheduled_at).getTime() - p.cancel_free_hours * 3600000
-    ? Math.min(p.cancel_fee, b.price)
-    : 0;
+) => previewCancelFee({ paid: b.paid, driverAssigned: !!b.driver_id, scheduledAt: b.scheduled_at, price: b.price }, p, nowMs());
 
 // Shows a message, then clears it
 function flash(set: (v: string) => void, text: string, ms = 6000) {
@@ -79,18 +90,29 @@ function flash(set: (v: string) => void, text: string, ms = 6000) {
   setTimeout(() => set(""), ms);
 }
 
-async function fetchMyBookings(userId: string): Promise<Booking[]> {
-  const { data } = await supabase
+// Reads a reply that might not be JSON (for example a 404 page) without crashing
+async function bodyOf<T>(res: Response): Promise<T | null> {
+  try {
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchMyBookings(userId: string): Promise<{ rows: Booking[]; failed: boolean }> {
+  const { data, error } = await supabase
     .from("bookings")
     .select(
-      "id,task_type,scheduled_at,duration_hours,destination,price,status,paid,driver_id,refund_status,widened_at,route_km,route_min,vehicle,driver_note,timing,driver:driver_id(full_name,phone,car_details,has_car,car_plate,car_status,avatar_url)"
+      "id,task_type,scheduled_at,duration_hours,destination,pickup_address,price,status,paid,paid_at,arrived_at,driver_id,refund_status,widened_at,route_km,route_min,vehicle,driver_note,timing,driver:driver_id(full_name,phone,car_details,has_car,car_plate,car_status,avatar_url)"
     )
     .eq("customer_id", userId)
     .order("created_at", { ascending: false })
     .limit(8);
+  if (error) return { rows: [], failed: true };
+
   const rows = (data ?? []) as unknown as Booking[];
 
-  // The start code is only fetched for paid trips that have not started yet
+  // The start code is only fetched for paid trips that are under way
   const need = rows.filter((r) => r.paid && (r.status === "accepted" || r.status === "in_progress")).map((r) => r.id);
   if (need.length > 0) {
     const { data: p } = await supabase.from("booking_pins").select("booking_id,pin").in("booking_id", need);
@@ -99,7 +121,7 @@ async function fetchMyBookings(userId: string): Promise<Booking[]> {
       r.pin = m.get(r.id) ?? null;
     });
   }
-  return rows;
+  return { rows, failed: false };
 }
 
 const FIELD =
@@ -151,9 +173,8 @@ function Choice({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`rounded-2xl border-2 p-3 text-center flex flex-col items-center gap-1 transition-all active:scale-95 disabled:opacity-40 ${
-        on ? "border-indigo-600 bg-indigo-600 text-white shadow-lg" : "border-indigo-200 bg-white text-gray-900"
-      }`}
+      className={`rounded-2xl border-2 p-3 text-center flex flex-col items-center gap-1 transition-all active:scale-95 disabled:opacity-40 ${on ? "border-indigo-600 bg-indigo-600 text-white shadow-lg" : "border-indigo-200 bg-white text-gray-900"
+        }`}
     >
       <Icon name={icon} className="w-6 h-6" />
       <span className="text-sm font-bold">{label}</span>
@@ -167,9 +188,8 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
     <button
       type="button"
       onClick={onClick}
-      className={`px-3.5 py-2 rounded-full text-sm font-semibold border-2 transition-colors active:scale-95 ${
-        on ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-gray-900 border-indigo-200"
-      }`}
+      className={`px-3.5 py-2 rounded-full text-sm font-semibold border-2 transition-colors active:scale-95 ${on ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-gray-900 border-indigo-200"
+        }`}
     >
       {children}
     </button>
@@ -194,14 +214,23 @@ export default function CustomerPanel({
   const [hasCar, setHasCar] = useState<boolean | null>(null);
   const [carOk, setCarOk] = useState<boolean | null>(null);
   const [note, setNote] = useState("");
+
+  const [pickMode, setPickMode] = useState<PickMode>("me");
+  const [pickup, setPickup] = useState<Place | null>(null);
+  const [pickupText, setPickupText] = useState("");
   const [destination, setDestination] = useState("");
   const [destCoords, setDestCoords] = useState<LngLat | null>(null);
+  const [pickingFor, setPickingFor] = useState<"pickup" | "dest" | null>(null);
+
   const [myPos, setMyPos] = useState<LngLat | null>(null);
+  const [locOff, setLocOff] = useState(false);
   const [routeInfo, setRouteInfo] = useState<{ km: number; minutes: number } | null>(null);
   const [routeBusy, setRouteBusy] = useState(false);
   const [routeMsg, setRouteMsg] = useState("");
-  const [picking, setPicking] = useState(false);
+  const routeSeq = useRef(0);
+
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [msg, setMsg] = useState("");
   const [notice, setNotice] = useState("");
   const [sending, setSending] = useState(false);
@@ -210,18 +239,24 @@ export default function CustomerPanel({
   const [payingId, setPayingId] = useState<string | null>(null);
   const [payMsg, setPayMsg] = useState("");
   const [nearby, setNearby] = useState<number | null>(null);
-  const [pricing, setPricing] = useState({ per_km: 25, min_fare: 0, cancel_fee: 100, cancel_free_hours: 2 });
+  const [pricing, setPricing] = useState<Pricing>({ per_km: 25, min_fare: 0, cancel_fee: 100, cancel_free_hours: 2, driver_late_min: 15 });
 
-  const estimate = routeInfo ? Math.max(Math.round(routeInfo.km * pricing.per_km), pricing.min_fare) : 0;
+  const estimate = routeInfo ? previewPrice(routeInfo.km, pricing.per_km, pricing.min_fare) : 0;
 
   const cbRef = useRef(onAssignedChange);
   useEffect(() => {
     cbRef.current = onAssignedChange;
   });
 
-  const apply = useCallback((b: Booking[]) => {
-    setBookings(b);
-    const active = b.find((x) => x.driver_id && (x.status === "accepted" || x.status === "in_progress"));
+  const apply = useCallback((r: { rows: Booking[]; failed: boolean }) => {
+    // If the list could not be loaded, keep what is already on screen instead of showing an empty list
+    if (r.failed) {
+      setLoadFailed(true);
+      return;
+    }
+    setLoadFailed(false);
+    setBookings(r.rows);
+    const active = r.rows.find((x) => x.driver_id && (x.status === "accepted" || x.status === "in_progress"));
     cbRef.current?.(active?.driver_id ?? null);
   }, []);
 
@@ -233,20 +268,17 @@ export default function CustomerPanel({
     let active = true;
 
     const refresh = () => {
-      fetchMyBookings(userId).then((b) => {
-        if (active) apply(b);
+      fetchMyBookings(userId).then((r) => {
+        if (active) apply(r);
       });
     };
 
     refresh();
 
+    // A fresh name each time, so a quick remount can never be handed an old, already-subscribed channel
     const channel = supabase
-      .channel("my-bookings")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "bookings", filter: `customer_id=eq.${userId}` },
-        refresh
-      )
+      .channel(`my-bookings-${userId}-${Date.now()}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "bookings", filter: `customer_id=eq.${userId}` }, refresh)
       .subscribe();
 
     return () => {
@@ -255,7 +287,7 @@ export default function CustomerPanel({
     };
   }, [userId, apply]);
 
-  // Prices and the cancellation policy come from the database
+  // Prices, the cancellation policy and the late-driver rule come from the database
   useEffect(() => {
     let active = true;
     supabase.rpc("get_pricing").then(({ data }) => {
@@ -265,6 +297,7 @@ export default function CustomerPanel({
           min_fare: Number(data.min_fare),
           cancel_fee: Number(data.cancel_fee ?? 100),
           cancel_free_hours: Number(data.cancel_free_hours ?? 2),
+          driver_late_min: Number(data.driver_late_min ?? 15),
         });
       }
     });
@@ -291,9 +324,100 @@ export default function CustomerPanel({
     };
   }, [userId]);
 
+  /* ---------- Route and nearby drivers follow the pickup, wherever it is ---------- */
+
+  const loadNearby = async (ll: LngLat | null) => {
+    setNearby(null);
+    if (!ll) return;
+    const { data } = await supabase.rpc("nearby_driver_count", { p_lat: ll[1], p_lng: ll[0] });
+    setNearby(typeof data === "number" ? data : 0);
+  };
+
+  const refreshRoute = async (from: LngLat | null, to: LngLat | null) => {
+    const seq = ++routeSeq.current;
+    setRouteMsg("");
+    if (!from || !to) {
+      setRouteInfo(null);
+      onRouteChange?.(null);
+      if (to && !from) setRouteMsg("Choose a pickup place, or turn on location to use where you are.");
+      return;
+    }
+    setRouteBusy(true);
+    const r = await getRoute(from, to);
+    if (seq !== routeSeq.current) return; // a newer choice replaced this one
+    setRouteBusy(false);
+    if (!r) {
+      setRouteInfo(null);
+      onRouteChange?.(null);
+      setRouteMsg("Could not find a driving route between those places.");
+      return;
+    }
+    setRouteInfo({ km: r.km, minutes: r.minutes });
+    onRouteChange?.({ geometry: r.geometry, from, to });
+  };
+
+  const fromOf = (mode: PickMode, place: Place | null): LngLat | null => (mode === "me" ? myPos : place?.coords ?? null);
+
+  const selectMyLocation = () => {
+    setPickMode("me");
+    void refreshRoute(myPos, destCoords);
+    void loadNearby(myPos);
+  };
+
+  const switchToOther = () => {
+    setPickMode("other");
+    void refreshRoute(pickup?.coords ?? null, destCoords);
+    void loadNearby(pickup?.coords ?? null);
+  };
+
+  const choosePickup = (p: Place) => {
+    setPickup(p);
+    setPickupText(p.address);
+    setPickMode("other");
+    void refreshRoute(p.coords, destCoords);
+    void loadNearby(p.coords);
+  };
+
+  const onPickupText = (v: string) => {
+    setPickupText(v);
+    if (pickup) {
+      setPickup(null);
+      setRouteInfo(null);
+      onRouteChange?.(null);
+    }
+  };
+
+  const onDestText = (v: string) => {
+    setDestination(v);
+    setRouteMsg("");
+    if (destCoords) {
+      setDestCoords(null);
+      setRouteInfo(null);
+      onRouteChange?.(null);
+    }
+  };
+
+  const pickDestination = (p: Place) => {
+    setDestination(p.address);
+    setDestCoords(p.coords);
+    setRouteInfo(null);
+    void refreshRoute(fromOf(pickMode, pickup), p.coords);
+  };
+
+  const chooseTiming = (t: Timing) => {
+    setTiming(t);
+    // For a later booking the customer is usually somewhere else, so ask where to meet
+    if (t === "later" && pickMode === "me" && !pickup) switchToOther();
+  };
+
+  /* ---------- Form ---------- */
+
   const resetTrip = () => {
     setDestination("");
     setDestCoords(null);
+    setPickup(null);
+    setPickupText("");
+    setPickMode("me");
     setRouteInfo(null);
     setRouteMsg("");
     onRouteChange?.(null);
@@ -315,15 +439,19 @@ export default function CustomerPanel({
     setNearby(null);
     setMinWhen(minLaterInput());
     navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        setMyPos([pos.coords.longitude, pos.coords.latitude]);
-        const { data } = await supabase.rpc("nearby_driver_count", {
-          p_lat: pos.coords.latitude,
-          p_lng: pos.coords.longitude,
-        });
-        setNearby(typeof data === "number" ? data : 0);
+      (pos) => {
+        const ll: LngLat = [pos.coords.longitude, pos.coords.latitude];
+        setLocOff(false);
+        setMyPos(ll);
+        if (pickMode === "me") {
+          void loadNearby(ll);
+          if (destCoords) void refreshRoute(ll, destCoords);
+        }
       },
-      () => setNearby(null)
+      () => {
+        setLocOff(true);
+        setNearby(null);
+      }
     );
   };
 
@@ -339,36 +467,6 @@ export default function CustomerPanel({
     openForm();
   };
 
-  const onDestText = (v: string) => {
-    setDestination(v);
-    setRouteMsg("");
-    if (destCoords) {
-      setDestCoords(null);
-      setRouteInfo(null);
-      onRouteChange?.(null);
-    }
-  };
-
-  const pickDestination = async (p: Place) => {
-    setDestination(p.address);
-    setDestCoords(p.coords);
-    setRouteInfo(null);
-    setRouteMsg("");
-    if (!myPos) {
-      setRouteMsg("Turn on location to see the route from where you are.");
-      return;
-    }
-    setRouteBusy(true);
-    const r = await getRoute(myPos, p.coords);
-    setRouteBusy(false);
-    if (!r) {
-      setRouteMsg("Could not find a driving route to that place.");
-      return;
-    }
-    setRouteInfo({ km: r.km, minutes: r.minutes });
-    onRouteChange?.({ geometry: r.geometry, from: myPos, to: p.coords });
-  };
-
   const submit = () => {
     if (sendingRef.current) return; // a second tap is ignored
     setMsg("");
@@ -379,6 +477,7 @@ export default function CustomerPanel({
         return setMsg("Later bookings must be at least 1 hour from now. Choose Now for an immediate request.");
       }
     }
+    if (pickMode === "other" && !pickup) return setMsg("Choose where the driver should pick you up.");
     if (!destCoords) return setMsg("Choose where you are going. Pick a suggestion or use the map.");
     if (!routeInfo) return setMsg("Wait for the route and price to appear, then try again.");
 
@@ -389,38 +488,47 @@ export default function CustomerPanel({
       setSending(false);
     };
 
+    const send = async (from: LngLat) => {
+      const { error } = await supabase.from("bookings").insert({
+        customer_id: userId,
+        task_type: task,
+        timing,
+        scheduled_at: timing === "now" ? nowIso() : new Date(when).toISOString(),
+        duration_hours: Math.max(0.5, Math.ceil((routeInfo.minutes / 60) * 2) / 2),
+        vehicle,
+        driver_note: note.trim() || null,
+        pickup_lat: from[1],
+        pickup_lng: from[0],
+        pickup_address: pickMode === "other" ? pickup?.address ?? null : null,
+        destination: destination.trim() || null,
+        dest_lat: destCoords[1],
+        dest_lng: destCoords[0],
+        route_km: routeInfo.km,
+        route_min: routeInfo.minutes,
+        price: estimate, // preview only, the database sets the real price
+      });
+      finish();
+      if (error) {
+        flash(setMsg, friendlyError(error.message));
+        return;
+      }
+      setOpen(false);
+      resetForm();
+      flash(setNotice, timing === "now" ? "Request sent. Looking for a driver." : "Booking sent. Drivers can accept it now.");
+      reload();
+    };
+
+    // A chosen pickup place needs no location permission
+    if (pickMode === "other" && pickup) {
+      void send(pickup.coords);
+      return;
+    }
+
     navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { error } = await supabase.from("bookings").insert({
-          customer_id: userId,
-          task_type: task,
-          timing,
-          scheduled_at: timing === "now" ? nowIso() : new Date(when).toISOString(),
-          duration_hours: Math.max(0.5, Math.ceil((routeInfo.minutes / 60) * 2) / 2),
-          vehicle,
-          driver_note: note.trim() || null,
-          pickup_lat: pos.coords.latitude,
-          pickup_lng: pos.coords.longitude,
-          destination: destination.trim() || null,
-          dest_lat: destCoords[1],
-          dest_lng: destCoords[0],
-          route_km: routeInfo.km,
-          route_min: routeInfo.minutes,
-          price: estimate, // preview only, the database sets the real price
-        });
-        finish();
-        if (error) {
-          flash(setMsg, friendlyError(error.message));
-          return;
-        }
-        setOpen(false);
-        resetForm();
-        flash(setNotice, timing === "now" ? "Request sent. Looking for a driver." : "Booking sent. Drivers can accept it now.");
-        reload();
-      },
+      (pos) => void send([pos.coords.longitude, pos.coords.latitude]),
       () => {
         finish();
-        flash(setMsg, "Please allow location so the driver knows where to pick you up");
+        flash(setMsg, "Please allow location, or choose another pickup place.");
       },
       { enableHighAccuracy: true, timeout: 15000 }
     );
@@ -431,15 +539,15 @@ export default function CustomerPanel({
     const ok = await confirmDialog(
       b.paid
         ? {
-            title: fee > 0 ? "Cancel with a fee?" : "Cancel and request a refund?",
-            message:
-              fee > 0
-                ? `Your driver is already committed to this trip, so a cancellation fee of KES ${fee} applies. You will be refunded KES ${Math.max(b.price - fee, 0)} to M-Pesa.`
-                : "Your driver will be told, and we will send your money back to M-Pesa.",
-            confirmText: "Cancel booking",
-            cancelText: "Keep booking",
-            danger: true,
-          }
+          title: fee > 0 ? "Cancel with a fee?" : "Cancel and request a refund?",
+          message:
+            fee > 0
+              ? `Your driver is already committed to this trip, so a cancellation fee of KES ${fee} applies. You will be refunded KES ${Math.max(b.price - fee, 0)} to M-Pesa.`
+              : "Your driver will be told, and we will send your money back to M-Pesa.",
+          confirmText: "Cancel booking",
+          cancelText: "Keep booking",
+          danger: true,
+        }
         : { title: "Cancel this request?", confirmText: "Cancel request", cancelText: "Keep it", danger: true }
     );
     if (!ok) return;
@@ -464,6 +572,7 @@ export default function CustomerPanel({
 
   const pay = async (id: string) => {
     setPayMsg("");
+    if (!toMsisdn(payPhone)) return flash(setPayMsg, "Enter a valid Safaricom number, e.g. 0712345678.");
     setPayingId(id);
 
     const { data } = await supabase.auth.getSession();
@@ -476,13 +585,16 @@ export default function CustomerPanel({
         headers,
         body: JSON.stringify({ bookingId: id, phone: payPhone }),
       });
-      const json = (await res.json()) as { message?: string; error?: string };
+      const json = await bodyOf<{ message?: string; error?: string }>(res);
       if (!res.ok) {
-        flash(setPayMsg, json.error ?? "Could not start the payment.");
+        flash(
+          setPayMsg,
+          json?.error ?? (res.status === 404 ? "Payments are not available right now. Please try again later." : "Could not start the payment.")
+        );
         setPayingId(null);
         return;
       }
-      setPayMsg(json.message ?? "Check your phone and enter your M-Pesa PIN.");
+      setPayMsg(json?.message ?? "Check your phone and enter your M-Pesa PIN.");
 
       for (let i = 0; i < 18; i++) {
         await new Promise((r) => setTimeout(r, 5000));
@@ -491,7 +603,8 @@ export default function CustomerPanel({
           headers,
           body: JSON.stringify({ bookingId: id }),
         });
-        const vj = (await v.json()) as { state?: string; message?: string };
+        const vj = await bodyOf<{ state?: string; message?: string }>(v);
+        if (!vj) continue; // an unreadable reply: ask again
 
         if (vj.state === "success") {
           setPayPhone("");
@@ -519,14 +632,12 @@ export default function CustomerPanel({
     const { data } = await supabase.auth.getSession();
     const res = await fetch("/api/payments/test-pay", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${data.session?.access_token}`,
-      },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token}` },
       body: JSON.stringify({ bookingId: id }),
-    });
-    const json = (await res.json()) as { error?: string };
-    flash(setPayMsg, res.ok ? "Test payment recorded." : json.error ?? "Test payment failed.");
+    }).catch(() => null);
+    if (!res) return flash(setPayMsg, "Network error. Check your internet connection and try again.");
+    const json = await bodyOf<{ error?: string }>(res);
+    flash(setPayMsg, res.ok ? "Test payment recorded." : json?.error ?? "Test payment failed.");
     reload();
   };
 
@@ -541,6 +652,18 @@ export default function CustomerPanel({
           <Icon name="check" className="w-4 h-4" />
           {notice}
         </p>
+      )}
+
+      {loadFailed && (
+        <div className="slide-in flex items-center gap-3 bg-white rounded-2xl shadow p-3" style={{ borderLeft: "4px solid #dc2626" }}>
+          <span className="text-red-600">
+            <Icon name="alert" className="w-5 h-5" />
+          </span>
+          <p className="flex-1 text-sm font-semibold">Could not load your bookings.</p>
+          <button onClick={reload} className="text-sm font-bold underline">
+            Try again
+          </button>
+        </div>
       )}
 
       {!open ? (
@@ -561,8 +684,8 @@ export default function CustomerPanel({
         <fieldset disabled={sending} className="min-w-0 space-y-5 rounded-2xl border border-indigo-100 bg-white p-4 shadow">
           <Block icon="clock" title="When">
             <div className="grid grid-cols-2 gap-2">
-              <Choice on={timing === "now"} onClick={() => setTiming("now")} icon="bolt" label="Now" sub="As soon as possible" />
-              <Choice on={timing === "later"} onClick={() => setTiming("later")} icon="calendar" label="Later" sub="Pick a date and time" />
+              <Choice on={timing === "now"} onClick={() => chooseTiming("now")} icon="bolt" label="Now" sub="As soon as possible" />
+              <Choice on={timing === "later"} onClick={() => chooseTiming("later")} icon="calendar" label="Later" sub="Pick a date and time" />
             </div>
             {timing === "later" && (
               <div className="slide-in space-y-1">
@@ -605,21 +728,73 @@ export default function CustomerPanel({
             )}
           </Block>
 
+          <Block icon="locate" title="Pickup from">
+            <div className="grid grid-cols-2 gap-2">
+              <Choice on={pickMode === "me"} onClick={selectMyLocation} icon="locate" label="My location" sub="Where I am now" />
+              <Choice on={pickMode === "other"} onClick={switchToOther} icon="pin" label="Another place" sub="Search or use the map" />
+            </div>
+
+            {pickMode === "me" && locOff && (
+              <p className="slide-in flex items-start gap-2 rounded-xl bg-amber-50 text-amber-900 text-xs font-semibold p-3">
+                <Icon name="alert" className="w-4 h-4 shrink-0" />
+                <span>
+                  Location is off, so we cannot use where you are. Allow it in your browser settings, or{" "}
+                  <button type="button" onClick={switchToOther} className="underline font-bold">
+                    choose another place
+                  </button>
+                  .
+                </span>
+              </p>
+            )}
+
+            {pickMode === "other" && (
+              <div className="slide-in space-y-2">
+                <PlaceSearch
+                  value={pickupText}
+                  picked={pickup !== null}
+                  near={myPos ?? undefined}
+                  placeholder="Search for a pickup place"
+                  onTextChange={onPickupText}
+                  onPick={choosePickup}
+                />
+                <button
+                  type="button"
+                  onClick={() => setPickingFor("pickup")}
+                  className="w-full flex items-center justify-center gap-2 bg-white border-2 border-indigo-300 font-bold rounded-xl p-3 active:scale-[0.98]"
+                >
+                  <Icon name="pin" className="w-4 h-4" />
+                  Choose pickup on the map
+                </button>
+                {!pickup && timing === "later" && (
+                  <p className="text-xs text-gray-700">Booking for later? Choose where your driver should meet you.</p>
+                )}
+              </div>
+            )}
+
+            {pickMode === "me" && timing === "later" && !locOff && (
+              <p className="flex items-start gap-2 rounded-xl bg-amber-50 text-amber-900 text-xs font-semibold p-3">
+                <Icon name="alert" className="w-4 h-4 shrink-0" />
+                Your location at the moment you book will be the pickup. Choose Another place if you will be somewhere else.
+              </p>
+            )}
+          </Block>
+
           <Block icon="pin" title="Where to (required)">
             <PlaceSearch
               value={destination}
               picked={destCoords !== null}
               near={myPos ?? undefined}
+              placeholder="Search for a destination"
               onTextChange={onDestText}
               onPick={pickDestination}
             />
             <button
               type="button"
-              onClick={() => setPicking(true)}
+              onClick={() => setPickingFor("dest")}
               className="w-full flex items-center justify-center gap-2 bg-white border-2 border-indigo-300 font-bold rounded-xl p-3 active:scale-[0.98]"
             >
               <Icon name="pin" className="w-4 h-4" />
-              Choose on the map
+              Choose destination on the map
             </button>
             {routeBusy && <p className="text-sm text-indigo-800 font-semibold">Finding the best route...</p>}
             {routeMsg && <p className="text-sm text-red-600 font-semibold">{routeMsg}</p>}
@@ -650,14 +825,13 @@ export default function CustomerPanel({
 
           {timing === "now" && nearby !== null && (
             <p
-              className={`flex items-center gap-2 rounded-xl p-3 text-sm font-semibold ${
-                nearby > 0 ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-900"
-              }`}
+              className={`flex items-center gap-2 rounded-xl p-3 text-sm font-semibold ${nearby > 0 ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-900"
+                }`}
             >
               <Icon name={nearby > 0 ? "check" : "alert"} className="w-4 h-4" />
               {nearby > 0
-                ? `${nearby} driver${nearby > 1 ? "s" : ""} available within 10 km`
-                : "No drivers online near you right now. You can still request, and one may accept soon."}
+                ? `${nearby} driver${nearby > 1 ? "s" : ""} available within 10 km of the pickup`
+                : "No drivers online near the pickup right now. You can still request, and one may accept soon."}
             </p>
           )}
 
@@ -738,21 +912,37 @@ export default function CustomerPanel({
                 {b.vehicle === "customer_car" ? "The driver uses your car" : "The driver brings a car"}
               </div>
 
-              {b.destination && (
-                <div className="flex items-start gap-2.5 rounded-xl bg-indigo-50 p-3">
-                  <span className="text-indigo-700 mt-0.5">
-                    <Icon name="pin" className="w-4 h-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold break-words">{b.destination}</p>
-                    {(b.route_km || b.route_min) && (
-                      <p className="text-xs text-gray-700">
-                        {b.route_km ? `${b.route_km} km` : ""}
-                        {b.route_km && b.route_min ? " · " : ""}
-                        {b.route_min ? `about ${fmtMinutes(b.route_min)}` : ""}
-                      </p>
-                    )}
-                  </div>
+              {(b.pickup_address || b.destination) && (
+                <div className="rounded-xl bg-indigo-50 p-3 space-y-2.5">
+                  {b.pickup_address && (
+                    <div className="flex items-start gap-2.5">
+                      <span className="text-indigo-700 mt-0.5">
+                        <Icon name="locate" className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-gray-700">Pickup</p>
+                        <p className="text-sm font-semibold break-words">{b.pickup_address}</p>
+                      </div>
+                    </div>
+                  )}
+                  {b.destination && (
+                    <div className="flex items-start gap-2.5">
+                      <span className="text-indigo-700 mt-0.5">
+                        <Icon name="pin" className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        {b.pickup_address && <p className="text-[11px] font-bold uppercase tracking-wider text-gray-700">Destination</p>}
+                        <p className="text-sm font-semibold break-words">{b.destination}</p>
+                        {(b.route_km || b.route_min) && (
+                          <p className="text-xs text-gray-700">
+                            {b.route_km ? `${b.route_km} km` : ""}
+                            {b.route_km && b.route_min ? " · " : ""}
+                            {b.route_min ? `about ${fmtMinutes(b.route_min)}` : ""}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
               {b.driver_note && <p className="text-xs italic text-gray-800">“{b.driver_note}”</p>}
@@ -775,10 +965,7 @@ export default function CustomerPanel({
                     <button onClick={() => rebook(b)} className="btn-shine grad-bg text-white rounded-xl p-3 text-sm font-bold">
                       Request again
                     </button>
-                    <button
-                      onClick={() => remove(b.id)}
-                      className="bg-white border-2 border-red-300 text-red-700 rounded-xl p-3 text-sm font-bold"
-                    >
+                    <button onClick={() => remove(b.id)} className="bg-white border-2 border-red-300 text-red-700 rounded-xl p-3 text-sm font-bold">
                       Remove
                     </button>
                   </div>
@@ -801,10 +988,7 @@ export default function CustomerPanel({
                   <p className="text-[11px] font-bold uppercase tracking-wider text-gray-700">Your start code</p>
                   <div className="flex gap-2">
                     {b.pin.split("").map((c, i) => (
-                      <span
-                        key={i}
-                        className="w-11 h-12 rounded-xl bg-white border-2 border-indigo-300 flex items-center justify-center text-2xl font-extrabold"
-                      >
+                      <span key={i} className="w-11 h-12 rounded-xl bg-white border-2 border-indigo-300 flex items-center justify-center text-2xl font-extrabold">
                         {c}
                       </span>
                     ))}
@@ -812,6 +996,8 @@ export default function CustomerPanel({
                   <p className="text-xs text-gray-800">Tell this code to your driver when they arrive. Do not share it before.</p>
                 </div>
               )}
+
+              <DriverLateBox booking={b} lateMin={pricing.driver_late_min} onChanged={reload} />
 
               {b.paid && live && b.driver && (
                 <SafetyButton
@@ -830,6 +1016,7 @@ export default function CustomerPanel({
                     type="tel"
                     inputMode="tel"
                     className={FIELD}
+                    maxLength={20}
                     placeholder="M-Pesa number, e.g. 0712345678"
                     value={payPhone}
                     onChange={(e) => setPayPhone(e.target.value)}
@@ -839,9 +1026,7 @@ export default function CustomerPanel({
                     disabled={payingId === b.id}
                     className="w-full bg-green-600 text-white font-bold rounded-xl p-3.5 disabled:opacity-60 flex items-center justify-center gap-2 active:scale-[0.98]"
                   >
-                    {payingId === b.id && (
-                      <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
-                    )}
+                    {payingId === b.id && <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />}
                     {payingId === b.id ? "Waiting for payment..." : `Pay KES ${Number(b.price).toLocaleString()} with M-Pesa`}
                   </button>
                   {process.env.NEXT_PUBLIC_TEST_PAYMENTS === "true" && (
@@ -851,8 +1036,8 @@ export default function CustomerPanel({
                   )}
                   {payMsg && <p className="text-sm font-semibold">{payMsg}</p>}
                   <p className="text-xs text-gray-700">
-                    Free cancellation until {pricing.cancel_free_hours} hours before the trip. After you have paid, later
-                    cancellations carry a fee of KES {pricing.cancel_fee}.
+                    Free cancellation until {pricing.cancel_free_hours} hours before the trip. After you have paid, later cancellations carry a fee of KES{" "}
+                    {pricing.cancel_fee}. If your driver is more than {pricing.driver_late_min} minutes late, you can cancel for a full refund.
                   </p>
                 </div>
               )}
@@ -888,13 +1073,15 @@ export default function CustomerPanel({
         );
       })}
 
-      {picking && (
+      {pickingFor && (
         <MapPicker
-          start={destCoords ?? myPos ?? undefined}
-          onCancel={() => setPicking(false)}
+          start={pickingFor === "pickup" ? pickup?.coords ?? myPos ?? undefined : destCoords ?? myPos ?? undefined}
+          onCancel={() => setPickingFor(null)}
           onPick={(p) => {
-            setPicking(false);
-            pickDestination(p);
+            const which = pickingFor;
+            setPickingFor(null);
+            if (which === "pickup") choosePickup(p);
+            else pickDestination(p);
           }}
         />
       )}

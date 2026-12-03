@@ -9,6 +9,7 @@ import Loader from "@/components/Loader";
 import { Icon, Num, Tile } from "@/components/AdminUI";
 import { alertDialog, confirmDialog } from "@/lib/dialog";
 import { friendlyError } from "@/lib/net";
+import RateCustomer from "@/components/RateCustomer";
 
 type Item = {
   id: string;
@@ -23,8 +24,10 @@ type Item = {
   cancel_fee_charged: number | null;
   refund_status: string;
   rating_skipped: boolean;
+  cancel_reason: string | null;
   route_km: number | null;
   my_rating: number | null;
+  customer_rated: number | null;
   review: { rating: number; comment: string | null } | null;
 };
 type Data = { userId: string; role: string; items: Item[] };
@@ -80,7 +83,7 @@ async function fetchActivity(): Promise<Data | "login" | "admin"> {
   const { data } = await supabase
     .from("bookings")
     .select(
-      "id,task_type,scheduled_at,destination,price,status,paid,driver_id,driver_earnings,cancel_fee_charged,refund_status,rating_skipped,route_km"
+      "id,task_type,scheduled_at,destination,price,status,paid,cancel_reason,driver_id,driver_earnings,cancel_fee_charged,refund_status,rating_skipped,route_km"
     )
     .eq(column, u.user.id)
     .order("scheduled_at", { ascending: false })
@@ -95,7 +98,14 @@ async function fetchActivity(): Promise<Data | "login" | "admin"> {
       .in("booking_id", rows.map((x) => x.id));
     reviews = (r ?? []) as typeof reviews;
   }
-
+  let given: { booking_id: string; rating: number }[] = [];
+  if (role === "driver" && rows.length > 0) {
+    const { data: g } = await supabase
+      .from("customer_reviews")
+      .select("booking_id,rating")
+      .in("booking_id", rows.map((x) => x.id));
+    given = (g ?? []) as typeof given;
+  }
   return {
     userId: u.user.id,
     role,
@@ -105,9 +115,11 @@ async function fetchActivity(): Promise<Data | "login" | "admin"> {
         ...i,
         my_rating: role === "driver" ? null : rv?.rating ?? null,
         review: role === "driver" && rv ? { rating: rv.rating, comment: rv.comment } : null,
+        customer_rated: given.find((x) => x.booking_id === i.id)?.rating ?? null,
       };
     }),
   };
+
 }
 
 export default function ActivityPage() {
@@ -227,15 +239,13 @@ export default function ActivityPage() {
               <button
                 key={f.label}
                 onClick={() => setFilter(i)}
-                className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-semibold border-2 ${
-                  on ? "bg-indigo-600 text-white border-indigo-600" : "bg-white border-indigo-200"
-                }`}
+                className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-semibold border-2 ${on ? "bg-indigo-600 text-white border-indigo-600" : "bg-white border-indigo-200"
+                  }`}
               >
                 {f.label}
                 <span
-                  className={`min-w-5 h-5 px-1.5 rounded-full text-xs font-bold flex items-center justify-center ${
-                    on ? "bg-white/25" : "bg-indigo-100 text-indigo-800"
-                  }`}
+                  className={`min-w-5 h-5 px-1.5 rounded-full text-xs font-bold flex items-center justify-center ${on ? "bg-white/25" : "bg-indigo-100 text-indigo-800"
+                    }`}
                 >
                   {counts[i]}
                 </span>
@@ -327,7 +337,17 @@ export default function ActivityPage() {
                         : "Refund requested. We will send it to your M-Pesa."}
                     </div>
                   )}
-
+                  {i.status === "cancelled" && i.cancel_reason && (
+                    <p className="text-xs rounded-xl bg-indigo-50 text-gray-800 p-3">
+                      {i.cancel_reason === "driver_late"
+                        ? isDriver
+                          ? "The customer cancelled because you did not arrive in time."
+                          : "Cancelled because your driver was late. You are refunded in full."
+                        : isDriver
+                          ? "The customer did not show up. You earn the cancellation fee."
+                          : "Cancelled because the driver could not meet you. A cancellation fee applied."}
+                    </p>
+                  )}
                   <div className="flex items-center gap-4 pt-1 flex-wrap">
                     <Link href={`/report?booking=${i.id}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-700">
                       <Icon name="flag" className="w-4 h-4" />
@@ -368,7 +388,18 @@ export default function ActivityPage() {
                       )}
                     </div>
                   )}
-
+                  {isDriver && i.status === "completed" && i.paid && (
+                    <div className="border-t border-indigo-100 pt-3">
+                      {i.customer_rated !== null ? (
+                        <p className="flex items-center gap-2 text-sm font-semibold">
+                          <span className="text-yellow-500 tracking-wide">{"★".repeat(i.customer_rated)}</span>
+                          You rated this customer
+                        </p>
+                      ) : (
+                        <RateCustomer bookingId={i.id} onDone={refresh} />
+                      )}
+                    </div>
+                  )}
                   {isDriver && i.review && (
                     <div className="border-t border-indigo-100 pt-3 text-sm">
                       <p className="flex items-center gap-2 font-semibold">

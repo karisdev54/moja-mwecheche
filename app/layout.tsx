@@ -11,6 +11,14 @@ import OfflineGate from "@/components/OfflineGate";
 import DialogHost from "@/components/DialogHost";
 import { Suspense } from "react";
 import NavTracker from "@/components/NavTracker";
+import { Analytics } from "@vercel/analytics/next"
+import NotificationListener from "@/components/NotificationListener";
+import PushSync from "@/components/PushSync";
+import MfaGate from "@/components/MfaGate";
+import ErrorReporter from "@/components/ErrorReporter";
+import { ALLOW_INDEXING, BRAND, DESCRIPTION, SITE, TAGLINE } from "@/lib/site";
+import ConsentBanner from "@/components/ConsentBanner";
+
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -22,6 +30,17 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "KEY AND GO", statusBarStyle: "default" },
   icons: { icon: "/icon-192.png", apple: "/apple-touch-icon.png" },
   formatDetection: { telephone: false },
+  metadataBase: new URL(SITE),
+  openGraph: {
+    type: "website",
+    siteName: BRAND,
+    locale: "en_KE",
+    title: `${BRAND} | ${TAGLINE}`,
+    description: DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image", title: `${BRAND} | ${TAGLINE}`, description: DESCRIPTION },
+  robots: ALLOW_INDEXING ? { index: true, follow: true } : { index: false, follow: false },
+  verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION },
 };
 
 export const viewport: Viewport = {
@@ -46,22 +65,31 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-            <body className="min-h-full flex flex-col">
-          <MotionProvider>
+      <body className="min-h-full flex flex-col">
+        <MotionProvider>
           <OfflineGate />
           <RegisterSW />
           <Toaster />
           <AdminToaster />
+          <Analytics />
+          <NotificationListener />
+          <PushSync />
+          <ErrorReporter />
+          <ConsentBanner />
           <Suspense fallback={null}>
-          <SuspensionGate />
+            <SuspensionGate />
           </Suspense>
           <DialogHost />
           {children}
           <Suspense fallback={null}>
-          <BottomNav />
+            <BottomNav />
           </Suspense>
           <Suspense fallback={null}>
             <NavTracker />
+          </Suspense>
+
+          <Suspense fallback={null}>
+            <MfaGate />
           </Suspense>
         </MotionProvider>
       </body>

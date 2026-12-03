@@ -4,10 +4,13 @@ import { supabase } from "@/lib/supabase";
 import { fmtMinutes, getRoute, type LngLat, type RouteView } from "@/lib/mapbox";
 import Guidance from "@/components/Guidance";
 import PlateBadge from "@/components/PlateBadge";
-import { alertDialog, promptDialog } from "@/lib/dialog";
-import { Icon, PersonRow, Tile } from "@/components/AdminUI";
 import JobTracker from "@/components/JobTracker";
 import SafetyButton from "@/components/SafetyButton";
+import { alertDialog, promptDialog } from "@/lib/dialog";
+import { friendlyError } from "@/lib/net";
+import { Icon, PersonRow, Tile } from "@/components/AdminUI";
+import ArrivalActions from "@/components/ArrivalActions";
+import StrikeNotice from "@/components/StrikeNotice";
 
 type Job = {
   id: string;
@@ -16,6 +19,7 @@ type Job = {
   scheduled_at: string;
   duration_hours: number;
   destination: string | null;
+  pickup_address: string | null;
   price: number;
   status: string;
   paid: boolean;
@@ -28,23 +32,28 @@ type Job = {
   vehicle: string;
   driver_note: string | null;
   timing: string;
-  customer: { full_name: string | null; phone: string | null; car_plate: string | null; car_details: string | null; avatar_url: string | null; } | null;
+  customer_rating: number | null;
+  customer_rating_count: number;
+  arrived_at: string | null;
+  customer: {
+    full_name: string | null;
+    phone: string | null;
+    car_plate: string | null;
+    car_details: string | null;
+    avatar_url: string | null;
+
+  } | null;
 };
 
 type Tab = "now" | "later" | "mine";
 
 const EARLY_MS = 30 * 60 * 1000; // a job can be started 30 minutes before its booked time
 
-const NEXT: Record<string, { status: string; label: string }> = {
-  accepted: { status: "in_progress", label: "Start job" },
-  in_progress: { status: "completed", label: "Complete job" },
-};
-
 async function fetchOpenJobs(): Promise<Job[]> {
   const { data } = await supabase
     .from("bookings")
     .select(
-      "id,driver_id,task_type,scheduled_at,duration_hours,destination,price,status,paid,pickup_lat,pickup_lng,dest_lat,dest_lng,route_km,route_min,vehicle,driver_note,timing,customer:customer_id(full_name,phone,car_plate,car_details,avatar_url)"
+      "id,driver_id,task_type,scheduled_at,duration_hours,destination,pickup_address,price,status,paid,pickup_lat,pickup_lng,dest_lat,dest_lng,route_km,route_min,vehicle,driver_note,timing,arrived_at,customer_rating,customer_rating_count,customer:customer_id(full_name,phone,car_plate,car_details,avatar_url)"
     )
     .in("status", ["requested", "accepted", "in_progress"])
     .order("scheduled_at", { ascending: true });
@@ -146,7 +155,7 @@ export default function DriverJobs({
       .select("has_car,car_status")
       .eq("id", driverId)
       .maybeSingle()
-            .then(({ data }) => {
+      .then(({ data }) => {
         if (!active) return;
         setHasCar(data?.has_car ?? null);
         setCarOk(data?.car_status === "approved");
@@ -157,11 +166,7 @@ export default function DriverJobs({
     const channel = supabase
       .channel("driver-jobs")
       .on("postgres_changes", { event: "*", schema: "public", table: "bookings" }, refresh)
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "drivers", filter: `id=eq.${driverId}` },
-        refresh
-      )
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "drivers", filter: `id=eq.${driverId}` }, refresh)
       .subscribe();
 
     return () => {
@@ -224,43 +229,37 @@ export default function DriverJobs({
       .eq("status", "requested")
       .is("driver_id", null)
       .select();
-        if (error) await alertDialog({ title: "Could not accept", message: error.message });
+    if (error) await alertDialog({ title: "Could not accept", message: friendlyError(error.message) });
     else if (!data || data.length === 0)
       await alertDialog({ title: "Job already taken", message: "Sorry, another driver took this job." });
     else setTab("mine");
     reload();
   };
 
-  const advance = async (id: string, status: string) => {
-    const { error } = await supabase
-      .from("bookings")
-      .update({ status })
-      .eq("id", id)
-      .eq("driver_id", driverId);
-
+  // Completing a job. Starting one goes through the start code below.
+  const complete = async (id: string) => {
+    const { error } = await supabase.from("bookings").update({ status: "completed" }).eq("id", id).eq("driver_id", driverId);
     if (error) {
-      await alertDialog({ title: "Could not update the job", message: error.message });
+      await alertDialog({ title: "Could not complete the job", message: friendlyError(error.message) });
       reload();
       return;
     }
-
-    if (status === "completed") {
-      clearRoute();
-      setGuideId(null);
-    }
-    if (status === "in_progress") {
-      const j = jobs.find((x) => x.id === id);
-      clearRoute();
-      setGuideId(j && j.dest_lat !== null && j.dest_lng !== null ? id : null);
-    }
+    clearRoute();
+    setGuideId(null);
     reload();
   };
+  const [waitMin, setWaitMin] = useState(10);
+  useEffect(() => {
+    let active = true;
+    supabase.rpc("get_pricing").then(({ data }) => {
+      if (active && data?.no_show_wait_min) setWaitMin(Number(data.no_show_wait_min));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const toggleGuide = (id: string) => {
-    clearRoute();
-    setGuideId((cur) => (cur === id ? null : id));
-  };
-    const startWithCode = async (id: string) => {
+  const startWithCode = async (id: string) => {
     const code = await promptDialog({
       title: "Enter the start code",
       message: "Ask the customer for the 4-digit code shown in their app.",
@@ -275,7 +274,7 @@ export default function DriverJobs({
 
     const { data, error } = await supabase.rpc("start_job", { p_booking: id, p_pin: code });
     if (error) {
-      await alertDialog({ title: "Could not start the trip", message: error.message });
+      await alertDialog({ title: "Could not start the trip", message: friendlyError(error.message) });
       reload();
       return;
     }
@@ -290,6 +289,11 @@ export default function DriverJobs({
     reload();
   };
 
+  const toggleGuide = (id: string) => {
+    clearRoute();
+    setGuideId((cur) => (cur === id ? null : id));
+  };
+
   // The three queues
   const mine = jobs
     .filter((j) => j.driver_id === driverId)
@@ -301,22 +305,17 @@ export default function DriverJobs({
   const list = tab === "now" ? nowQ : tab === "later" ? laterQ : mine;
 
   const guideJob = guideId
-    ? jobs.find(
-        (j) =>
-          j.id === guideId &&
-          j.driver_id === driverId &&
-          (j.status === "accepted" || j.status === "in_progress")
-      )
+    ? jobs.find((j) => j.id === guideId && j.driver_id === driverId && (j.status === "accepted" || j.status === "in_progress"))
     : undefined;
   const guideTarget = guideJob ? targetFor(guideJob) : null;
 
-    const tabs: { v: Tab; label: string; icon: string; n: number }[] = [
+  const tabs: { v: Tab; label: string; icon: string; n: number }[] = [
     { v: "now", label: "Now", icon: "bolt", n: nowQ.length },
     { v: "later", label: "Later", icon: "calendar", n: laterQ.length },
     { v: "mine", label: "My jobs", icon: "car", n: mine.length },
   ];
 
-      const needsVerify = hasCar === true && carOk === false;
+  const needsVerify = hasCar === true && carOk === false;
   const empty =
     tab === "mine"
       ? "You have no accepted jobs yet."
@@ -327,8 +326,10 @@ export default function DriverJobs({
           : tab === "now"
             ? "No requests within 10 km right now. Stay online and new ones will appear here."
             : "No scheduled bookings near you yet. New ones will appear here.";
-    return (
-    <div className="space-y-3">
+
+  return (
+    <div className="space-y-3" >
+      <StrikeNotice />
       {guideJob && guideTarget && (
         <Guidance
           toLng={guideTarget.coords[0]}
@@ -346,9 +347,8 @@ export default function DriverJobs({
             <button
               key={t.v}
               onClick={() => setTab(t.v)}
-              className={`rounded-xl py-2.5 text-sm font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
-                on ? "bg-white text-indigo-800 shadow" : "text-gray-700"
-              }`}
+              className={`rounded-xl py-2.5 text-sm font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 ${on ? "bg-white text-indigo-800 shadow" : "text-gray-700"
+                }`}
             >
               <Icon name={t.icon} className="w-4 h-4" />
               {t.label}
@@ -390,8 +390,12 @@ export default function DriverJobs({
                     {j.timing === "now" ? "Immediate" : "Scheduled"}
                     <span aria-hidden="true">·</span>
                     {new Date(j.scheduled_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
-                    <span aria-hidden="true">·</span>
-                    {j.route_km ?? "-"} km
+                    {j.route_km ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        {j.route_km} km
+                      </>
+                    ) : null}
                   </p>
                 </div>
                 <div className="text-right shrink-0 space-y-1">
@@ -406,8 +410,25 @@ export default function DriverJobs({
                 <Info icon={j.vehicle === "customer_car" ? "key" : "car"}>
                   {j.vehicle === "customer_car" ? "You drive the customer's car" : "You bring the car"}
                 </Info>
+                <Info icon="star">
+                  {j.customer_rating_count >= 3 && j.customer_rating !== null ? (
+                    <>
+                      <span className="font-semibold">{Number(j.customer_rating).toFixed(1)}</span> customer rating from {j.customer_rating_count} trips
+                    </>
+                  ) : (
+                    "New customer"
+                  )}
+                </Info>
+                <Info icon="locate">
+                  <span className="block text-[11px] font-bold uppercase tracking-wider text-gray-700">Pickup</span>
+                  <span className="font-semibold">
+                    {j.pickup_address ?? "Where the customer is when they book"}
+                  </span>
+                </Info>
+
                 {j.destination && (
                   <Info icon="pin">
+                    <span className="block text-[11px] font-bold uppercase tracking-wider text-gray-700">Destination</span>
                     <span className="font-semibold">{j.destination}</span>
                     {(j.route_km || j.route_min) && (
                       <span className="block text-xs text-gray-700">
@@ -435,7 +456,7 @@ export default function DriverJobs({
                   )}
                 </PersonRow>
               )}
-              
+
               {j.status === "in_progress" && (
                 <SafetyButton
                   bookingId={j.id}
@@ -445,7 +466,6 @@ export default function DriverJobs({
                   plate={j.vehicle === "customer_car" ? j.customer?.car_plate : null}
                 />
               )}
-
 
               {shown?.jobId === j.id && (
                 <p className="flex items-center gap-2 text-sm font-semibold text-indigo-800">
@@ -458,9 +478,8 @@ export default function DriverJobs({
                 <button
                   onClick={() => showRoute(j)}
                   disabled={busyId === j.id || guiding}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl border-2 border-indigo-200 bg-white p-2.5 text-sm font-bold disabled:opacity-50 active:scale-95 ${
-                    j.status === "requested" ? "col-span-2" : ""
-                  }`}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border-2 border-indigo-200 bg-white p-2.5 text-sm font-bold disabled:opacity-50 active:scale-95 ${j.status === "requested" ? "col-span-2" : ""
+                    }`}
                 >
                   <Icon name="pin" className="w-4 h-4" />
                   {busyId === j.id
@@ -487,9 +506,8 @@ export default function DriverJobs({
               {j.status !== "requested" && (
                 <button
                   onClick={() => toggleGuide(j.id)}
-                  className={`w-full flex items-center justify-center gap-2 font-bold rounded-xl p-3 active:scale-[0.98] ${
-                    guiding ? "bg-white border-2 border-red-300 text-red-700" : "btn-shine grad-bg text-white shadow-lg"
-                  }`}
+                  className={`w-full flex items-center justify-center gap-2 font-bold rounded-xl p-3 active:scale-[0.98] ${guiding ? "bg-white border-2 border-red-300 text-red-700" : "btn-shine grad-bg text-white shadow-lg"
+                    }`}
                 >
                   <Icon name={guiding ? "close" : "trend"} className="w-4 h-4" />
                   {guiding ? "Stop guidance" : "Guide me"}
@@ -530,15 +548,20 @@ export default function DriverJobs({
                 <button disabled className="w-full btn-shine grad-bg text-white font-bold rounded-xl p-3.5 opacity-50">
                   {now === 0 ? "Checking time..." : `Starts in ${inText(startAt - EARLY_MS - now)}`}
                 </button>
+              ) : j.status === "accepted" ? (
+                <button
+                  onClick={() => startWithCode(j.id)}
+                  className="btn-shine grad-bg w-full text-white font-bold rounded-xl p-3.5 shadow-lg active:scale-[0.98]"
+                >
+                  Start job
+                </button>
               ) : (
-                NEXT[j.status] && (
-                  <button
-                    onClick={() => (j.status === "accepted" ? startWithCode(j.id) : advance(j.id, NEXT[j.status].status))}
-                    className="btn-shine grad-bg w-full text-white font-bold rounded-xl p-3.5 shadow-lg active:scale-[0.98]"
-                  >
-                    {NEXT[j.status].label}
-                  </button>
-                )
+                <button
+                  onClick={() => complete(j.id)}
+                  className="btn-shine grad-bg w-full text-white font-bold rounded-xl p-3.5 shadow-lg active:scale-[0.98]"
+                >
+                  Complete job
+                </button>
               )}
             </div>
           </article>

@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import DriverMap from "@/components/DriverMap";
+import DriverMap from "@/components/DriverMapLazy";
 import DriverGate from "@/components/DriverGate";
 import CustomerPanel from "@/components/CustomerPanel";
 import Sheet from "@/components/Sheet";
@@ -14,6 +14,8 @@ import { Icon } from "@/components/AdminUI";
 import { inboxTotal, useInbox } from "@/lib/inbox";
 import { friendlyError } from "@/lib/net";
 import type { RouteView } from "@/lib/mapbox";
+import PushPrompt from "@/components/PushPrompt";
+import { forgetThisDevice } from "@/lib/push";
 
 type Profile = {
   id: string;
@@ -49,7 +51,7 @@ export default function Dashboard() {
       if (!active) return;
       if (error) return setLoadError(friendlyError(error.message));
       if (!data) return setLoadError("No profile found for this account. Log out and sign up again.");
-            if (data.role === "admin") {
+      if (data.role === "admin") {
         router.replace("/admin");
         return;
       }
@@ -67,6 +69,7 @@ export default function Dashboard() {
   }, [router, tries]);
 
   const logout = async () => {
+    await forgetThisDevice();
     await supabase.auth.signOut();
     router.replace("/login");
   };
@@ -133,8 +136,11 @@ export default function Dashboard() {
             <DriverGate driverId={profile.id} onRouteChange={setRoute} />
           </div>
         )}
-
-        
+        {(isCustomer || isDriver) && (
+          <div className="w-full max-w-md mx-auto">
+            <PushPrompt role={profile.role as "customer" | "driver"} />
+          </div>
+        )}
       </div>
 
       {(isCustomer || isDriver) && <JobCompleteWatcher userId={profile.id} role={profile.role as "customer" | "driver"} />}

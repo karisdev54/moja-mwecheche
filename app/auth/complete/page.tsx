@@ -9,6 +9,7 @@ import CarFields, { emptyCar, type CarState } from "@/components/CarFields";
 import { Icon } from "@/components/AdminUI";
 import { friendlyError } from "@/lib/net";
 import { friendlyDbError, normalizePhone, normalizePlate, phoneProblem, plateProblem } from "@/lib/validate";
+import { TERMS_VERSION } from "@/lib/legal";
 
 const inp = (err?: string) =>
   `w-full border-2 rounded-xl p-3 pl-12 bg-white transition-shadow focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 ${
@@ -91,6 +92,7 @@ function Finish() {
       p_plate: car.has ? normalizePlate(car.plate) : null,
       p_car: car.has ? car.details.trim() || null : null,
     });
+    await supabase.rpc("accept_terms", { p_version: TERMS_VERSION });
     setBusy(false);
     if (e) return setError(friendlyError(friendlyDbError(e.message, e.code)));
     router.replace("/dashboard");

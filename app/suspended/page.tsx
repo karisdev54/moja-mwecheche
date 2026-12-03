@@ -4,8 +4,10 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import Brand from "@/components/Brand";
 import { Skeleton } from "@/components/Loader";
+import { forgetThisDevice } from "@/lib/push";
+import { LEGAL } from "@/lib/legal";
 
-const SUPPORT_EMAIL = "kariukiobadiah655@gmail.com"; // change to your real support email
+const SUPPORT_EMAIL = LEGAL.email // change to your real support email
 const SUPPORT_PHONE = ""; // optional, e.g. "+254712345678". Leave empty to hide the call button
 
 export default function SuspendedPage() {
@@ -38,6 +40,7 @@ export default function SuspendedPage() {
   }, [router]);
 
   const logout = async () => {
+    await forgetThisDevice();
     await supabase.auth.signOut();
     window.location.replace("/login");
   };

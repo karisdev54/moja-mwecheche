@@ -6,6 +6,7 @@ import { Icon, Pill } from "@/components/AdminUI";
 import { alertDialog, promptDialog } from "@/lib/dialog";
 import { friendlyError } from "@/lib/net";
 import { toast } from "@/lib/toast";
+import { csvCell as cell } from "@/lib/sanitize";
 
 type Req = {
   id: string;
@@ -20,7 +21,7 @@ type Req = {
 
 const kes = (n: number) => `KES ${Math.round(Number(n)).toLocaleString()}`;
 const today = () => new Date().toISOString().slice(0, 10);
-const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+
 
 function download(name: string, text: string) {
   const blob = new Blob([text], { type: "text/csv;charset=utf-8" });

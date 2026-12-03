@@ -4,6 +4,13 @@ import Brand from "@/components/Brand";
 import PlateBadge from "@/components/PlateBadge";
 import JobTracker from "@/components/JobTracker";
 import { Icon, Tile } from "@/components/AdminUI";
+import type { Metadata } from "next";
+import JsonLd from "@/components/JsonLd";
+import WhatsAppButton from "@/components/WhatsAppButton";
+import { BRAND, DESCRIPTION, SITE, WHATSAPP } from "@/lib/site";
+import CookieSettingsButton from "@/components/CookieSettingsButton";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const FEATURES = [
   { icon: "verify", color: "#6366f1", title: "Verified drivers", text: "ID and licence checked" },
@@ -29,7 +36,20 @@ export default function Home() {
   return (
     <main className="min-h-screen overflow-x-hidden text-gray-900" style={{ background: "var(--bg)" }}>
       <AutoRedirect />
-
+            <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "Organization",
+          name: BRAND,
+          url: SITE,
+          logo: `${SITE}/icon-192.png`,
+          description: DESCRIPTION,
+          areaServed: { "@type": "City", name: "Nairobi" },
+          ...(WHATSAPP
+            ? { contactPoint: { "@type": "ContactPoint", contactType: "customer support", telephone: `+${WHATSAPP}`, availableLanguage: ["en", "sw"] } }
+            : {}),
+        }}
+      />
       <section className="relative overflow-hidden px-4 pt-5 pb-16">
         <div className="aurora pointer-events-none" />
         <div className="relative z-10 max-w-2xl mx-auto">
@@ -175,8 +195,9 @@ export default function Home() {
         <p className="text-sm text-gray-700 space-x-4">
           <Link href="/terms" className="btn-shine inline-flex items-center justify-center gap-2 bg-white text-indigo-800 font-bold rounded-2xl px-6 py-3.5 active:scale-95">Terms</Link>
           <Link href="/privacy" className="btn-shine inline-flex items-center justify-center gap-2 bg-white text-indigo-800 font-bold rounded-2xl px-6 py-3.5 active:scale-95">Privacy</Link>
-         
         </p>
+        <WhatsAppButton />
+        <CookieSettingsButton />
       </footer>
     </main>
   );

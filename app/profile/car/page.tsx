@@ -11,6 +11,7 @@ import { compressImage } from "@/lib/image";
 import { formatPlate, friendlyDbError, normalizePlate, plateProblem } from "@/lib/validate";
 import { friendlyError } from "@/lib/net";
 import { toast } from "@/lib/toast";
+import { checkUpload } from "@/lib/filecheck";
 
 type Status = "unsubmitted" | "pending" | "approved" | "rejected" | "expired";
 type Doc = { path: string; url: string; expires: string | null; days: number | null };
@@ -207,10 +208,20 @@ export default function CarPage() {
   };
 
   // Choosing or changing a file keeps any expiry date already typed
+    // Choosing or changing a file keeps any expiry date already typed
   const stage = async (type: string, f: File) => {
     setMsg("");
-    const ready = await compressImage(f);
-    if (ready.size > 5 * 1024 * 1024) return setMsg("That file is too big. Use a photo or PDF under 5 MB.");
+
+    let ready: File;
+    try {
+      ready = await compressImage(f);
+    } catch {
+      return setMsg("Could not read that photo. Please try another one.");
+    }
+
+    const bad = await checkUpload(ready, { pdf: true, maxMb: 5 });
+    if (bad) return setMsg(bad);
+
     const old = staged[type];
     if (old?.url) URL.revokeObjectURL(old.url);
     const url = ready.type.startsWith("image/") ? URL.createObjectURL(ready) : null;
@@ -235,7 +246,7 @@ export default function CarPage() {
     setUploading(type);
     const ext = s.file.type === "application/pdf" ? "pdf" : "jpg";
     const path = `${info.uid}/car-${type}-${Date.now()}.${ext}`;
-    const up = await supabase.storage.from("driver-docs").upload(path, s.file);
+    const up = await supabase.storage.from("driver-docs").upload(path, s.file, { contentType: s.file.type, upsert: false });
     if (up.error) {
       setUploading(null);
       return setMsg(friendlyError(up.error.message));

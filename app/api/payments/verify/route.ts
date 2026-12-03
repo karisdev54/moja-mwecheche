@@ -3,6 +3,10 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { stkQuery } from "@/lib/daraja";
 import { markPaymentFailed, markPaymentSuccess } from "@/lib/payments";
 import { allow } from "@/lib/ratelimit";
+import { isUuid, readJson } from "@/lib/safe-input";
+import { logServerError } from "@/lib/logError";
+
+type Body = { bookingId?: unknown };
 
 function friendly(desc: string): string {
   const d = desc.toLowerCase();
@@ -22,12 +26,11 @@ export async function POST(req: Request) {
   const { data: u } = await supabaseAdmin.auth.getUser(token);
   if (!u.user) return NextResponse.json({ error: "Please log in again." }, { status: 401 });
 
-  let body: { bookingId?: string };
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Bad request." }, { status: 400 });
+  const body = await readJson<Body>(req, 1000);
+  if (!body || !isUuid(body.bookingId)) {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
+
   if (!(await allow(`verify:${u.user.id}`, 60, 600))) {
     return NextResponse.json({ error: "Too many attempts. Please try again later." }, { status: 429 });
   }
@@ -35,7 +38,7 @@ export async function POST(req: Request) {
   const { data: payment } = await supabaseAdmin
     .from("payments")
     .select("id,booking_id,amount,status,checkout_request_id,customer_id,result_desc")
-    .eq("booking_id", body.bookingId ?? "")
+    .eq("booking_id", body.bookingId)
     .eq("customer_id", u.user.id)
     .order("created_at", { ascending: false })
     .limit(1)
@@ -46,6 +49,11 @@ export async function POST(req: Request) {
   if (payment.status === "success") return NextResponse.json({ state: "success" });
   if (payment.status === "failed") {
     return NextResponse.json({ state: "failed", message: friendly(payment.result_desc ?? "") });
+  }
+
+  // The prompt is still being set up, so there is nothing to ask Safaricom about yet
+  if (!payment.checkout_request_id || payment.checkout_request_id.startsWith("PENDING-")) {
+    return NextResponse.json({ state: "pending" });
   }
 
   try {
@@ -61,9 +69,7 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ state: "pending" });
   } catch (e) {
-    console.error("Verify error", e);
+    await logServerError("payments/verify", e);
     return NextResponse.json({ state: "pending" });
   }
-    
 }
-  

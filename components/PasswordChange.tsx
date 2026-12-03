@@ -1,38 +1,32 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { checkPassword, type CheckResult } from "@/lib/passwordCheck";
+import Turnstile, { TURNSTILE_KEY } from "@/components/Turnstile";
 import { Icon } from "@/components/AdminUI";
+import { friendlyError } from "@/lib/net";
 import { toast } from "@/lib/toast";
+import { passwordRules as rules, passwordStrength as strength } from "@/lib/validate";
 
-const COMMON = [
-  "password", "12345678", "123456789", "1234567890", "qwerty123", "qwertyuiop",
-  "iloveyou", "11111111", "00000000", "abc12345", "password1", "welcome1",
-  "admin123", "letmein1", "passw0rd",
-];
 
-type Check = { ok: boolean; label: string };
-
-function rules(pw: string, email: string): Check[] {
-  const local = email.split("@")[0].toLowerCase();
-  return [
-    { ok: pw.length >= 8, label: "At least 8 characters" },
-    { ok: /[a-z]/i.test(pw) && /\d/.test(pw), label: "A mix of letters and numbers" },
-    { ok: !COMMON.includes(pw.toLowerCase()), label: "Not a common password" },
-    { ok: local.length < 3 || !pw.toLowerCase().includes(local), label: "Does not contain your email name" },
-  ];
-}
-
-function strength(pw: string): number {
-  let s = 0;
-  if (pw.length >= 8) s++;
-  if (pw.length >= 12) s++;
-  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) s++;
-  if (/\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)) s++;
-  return s;
-}
 
 const BAR = ["#d1d5db", "#ef4444", "#f59e0b", "#84cc16", "#16a34a"];
 const LABEL = ["", "Weak", "Fair", "Good", "Strong"];
+
+const CHECK_MSG: Record<Exclude<CheckResult, "ok">, string> = {
+  wrong: "Your current password is wrong.",
+  limited: "Too many attempts. Please wait a few minutes and try again.",
+  captcha: "The security check did not pass. Please try again.",
+  network: "Network error. Check your internet connection and try again.",
+};
+
+function updateProblem(m: string): string {
+  if (/reauth|recent|nonce/i.test(m)) return "For your safety, log out, sign in again, and then try once more.";
+  if (/different from the old|same as the old|should be different/i.test(m)) return "The new password must be different from the current one.";
+  if (/weak|easy to guess|pwned|breach|known/i.test(m)) return "That password has appeared in known data breaches. Please choose another.";
+  return friendlyError(m);
+}
 
 function Field({
   value,
@@ -53,9 +47,10 @@ function Field({
         <Icon name="lock" className="w-5 h-5" />
       </span>
       <input
-        className="w-full border-2 border-indigo-200 rounded-xl p-3 pl-12 bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+        className="w-full border-2 border-indigo-200 rounded-xl p-3 pl-12 bg-white"
         type={show ? "text" : "password"}
         autoComplete={auto}
+        maxLength={200}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -98,12 +93,14 @@ export default function PasswordChange({ email, hasPassword = true }: { email: s
   const [show, setShow] = useState(false);
   const [others, setOthers] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
+  const [result, setResult] = useState<null | "created" | "changed">(null);
   const [msg, setMsg] = useState("");
+  const [captcha, setCaptcha] = useState("");
+  const [capReset, setCapReset] = useState(0);
 
+  const creating = !hasPassword; // a Google account setting its first password
   const checks = rules(next, email);
   const score = next ? strength(next) : 0;
-  const creating = !hasPassword && !done; // a Google account setting its first password
 
   const submit = async () => {
     if (busy) return;
@@ -113,45 +110,64 @@ export default function PasswordChange({ email, hasPassword = true }: { email: s
     if (checks.some((c) => !c.ok)) return setMsg("The new password does not meet the rules below.");
     if (!creating && next === current) return setMsg("The new password must be different from the current one.");
     if (next !== again) return setMsg("The two new passwords do not match.");
+    if (!creating && TURNSTILE_KEY && !captcha) return setMsg("Please wait for the security check to finish, then try again.");
 
     setBusy(true);
 
-    // Accounts that already have a password must prove they know it
+    // An account that already has a password must prove it knows it
     if (!creating) {
-      const verify = await supabase.auth.signInWithPassword({ email, password: current });
-      if (verify.error) {
+      const r = await checkPassword(email, current, captcha || undefined);
+      setCaptcha("");
+      setCapReset((n) => n + 1);
+      if (r !== "ok") {
         setBusy(false);
-        const tooMany = /rate|too many/i.test(verify.error.message);
-        return setMsg(tooMany ? "Too many attempts. Please wait a few minutes and try again." : "Your current password is wrong.");
+        return setMsg(CHECK_MSG[r]);
       }
     }
 
     const { error } = await supabase.auth.updateUser({ password: next });
     if (error) {
       setBusy(false);
-      return setMsg(
-        /reauth|recent|nonce/i.test(error.message)
-          ? "For your safety, log out, sign in again with Google, and then try once more."
-          : error.message
-      );
+      return setMsg(updateProblem(error.message));
     }
 
-    if (others) await supabase.auth.signOut({ scope: "others" });
+    if (others) await supabase.auth.signOut({ scope: "others" }).catch(() => undefined);
 
     setBusy(false);
     setCurrent("");
     setNext("");
     setAgain("");
-    if (creating) setDone(true);
-    toast(
-      creating
-        ? "Password created. You can now log in with your email and password."
-        : others
-          ? "Password changed. Other devices were signed out."
-          : "Password changed",
-      { tone: "ok", ms: 4500 }
-    );
+    setResult(creating ? "created" : "changed");
+    toast(creating ? "Password created" : others ? "Password changed. Other devices were signed out." : "Password changed", {
+      tone: "ok",
+      ms: 4500,
+    });
   };
+
+  if (result) {
+    return (
+      <section className="pop-in bg-white rounded-3xl shadow-xl p-6 text-center space-y-4 text-gray-900">
+        <div className="relative mx-auto w-20 h-20">
+          <span className="pulse-ring absolute inset-0 rounded-full bg-green-400/50" />
+          <svg viewBox="0 0 52 52" className="relative w-20 h-20">
+            <circle className="check-circle" cx="26" cy="26" r="25" fill="none" stroke="#16a34a" strokeWidth="3" />
+            <path className="check-tick" d="M14 27l8 8 16-16" fill="none" stroke="#16a34a" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
+        <div>
+          <h2 className="text-2xl font-extrabold">{result === "created" ? "Password created" : "Password changed"}</h2>
+          <p className="text-sm text-gray-700 mt-1">
+            {result === "created"
+              ? `You can now log in with ${email} and your new password, as well as with Google.`
+              : "Use your new password the next time you log in."}
+          </p>
+        </div>
+        <Link href="/profile" className="btn-shine grad-bg block text-white font-bold rounded-2xl p-3.5 shadow-lg active:scale-[0.98]">
+          Back to profile
+        </Link>
+      </section>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -170,9 +186,7 @@ export default function PasswordChange({ email, hasPassword = true }: { email: s
       )}
 
       <section className="bg-white rounded-2xl shadow p-4 space-y-3">
-        {!creating && (
-          <Field value={current} onChange={setCurrent} placeholder="Current password" show={show} auto="current-password" />
-        )}
+        {!creating && <Field value={current} onChange={setCurrent} placeholder="Current password" show={show} auto="current-password" />}
         <Field value={next} onChange={setNext} placeholder={creating ? "Choose a password" : "New password"} show={show} auto="new-password" />
 
         {next && (
@@ -216,9 +230,11 @@ export default function PasswordChange({ email, hasPassword = true }: { email: s
         <Switch on={others} onChange={setOthers} label="Sign out my other devices" sub="Recommended. Keeps your account safe if a phone was lost." />
       </section>
 
+      {!creating && <Turnstile onToken={setCaptcha} resetKey={capReset} />}
+
       {msg && (
         <p className="slide-in flex items-start gap-2 rounded-2xl bg-white shadow p-3 text-sm font-semibold text-red-700" style={{ borderLeft: "4px solid #dc2626" }}>
-          <Icon name="alert" className="w-4 h-4 mt-0.5" />
+          <Icon name="alert" className="w-4 h-4 mt-0.5 shrink-0" />
           {msg}
         </p>
       )}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import Brand from "@/components/Brand";
 import { Icon } from "@/components/AdminUI";
+import { forgetThisDevice } from "@/lib/push";
 
 function Goodbye() {
   const params = useSearchParams();
@@ -21,6 +22,7 @@ function Goodbye() {
 
   const signOutToo = async () => {
     setBusy(true);
+    await forgetThisDevice();
     await supabase.auth.signOut();
     window.location.replace(`/goodbye?out=1&d=${wasDriver ? 1 : 0}`);
   };
