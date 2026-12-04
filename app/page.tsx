@@ -4,28 +4,18 @@ import Link from "next/link";
 import "./landing.css";
 import AutoRedirect from "@/components/AutoRedirect";
 import Brand from "@/components/Brand";
-<<<<<<< HEAD
 import PlateBadge from "@/components/PlateBadge";
 import JobTracker from "@/components/JobTracker";
 import { Icon, Tile } from "@/components/AdminUI";
-import type { Metadata } from "next";
+
 import JsonLd from "@/components/JsonLd";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import { BRAND, DESCRIPTION, SITE, WHATSAPP } from "@/lib/site";
 import CookieSettingsButton from "@/components/CookieSettingsButton";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
-=======
-import CookieSettingsButton from "@/components/CookieSettingsButton";
-import JsonLd from "@/components/JsonLd";
-import WhatsAppButton from "@/components/WhatsAppButton";
-import LandingIcon, { type LandingIconName } from "@/components/landing/Icon";
-import { DriverBandScene, HeroScene } from "@/components/landing/Art";
-import { PHOTOS } from "@/lib/landingImages";
-import { BRAND, DESCRIPTION, SITE, WHATSAPP } from "@/lib/site";
->>>>>>> 3a45710 (making very good progress so far)
 
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+
 
 const SERVICES = ["Airport transfers", "Weddings and events", "Business trips", "Everyday errands"];
 
@@ -87,11 +77,7 @@ export default function Home() {
         Skip to content
       </a>
       <AutoRedirect />
-<<<<<<< HEAD
-            <JsonLd
-=======
       <JsonLd
->>>>>>> 3a45710 (making very good progress so far)
         data={{
           "@context": "https://schema.org",
           "@type": "Organization",
@@ -105,7 +91,6 @@ export default function Home() {
             : {}),
         }}
       />
-<<<<<<< HEAD
       <section className="relative overflow-hidden px-4 pt-5 pb-16">
         <div className="aurora pointer-events-none" />
         <div className="relative z-10 max-w-2xl mx-auto">
@@ -124,18 +109,6 @@ export default function Home() {
                 </span>
                 Hire a driver in minutes
               </span>
-=======
-
-      <header className="l-header">
-        <div className="l-wrap l-header-in">
-          <Brand />
-          <nav aria-label="Main" style={{ display: "flex", alignItems: "center", gap: "1.75rem" }}>
-            <div className="l-nav">
-              <a href="#how">How it works</a>
-              <a href="#safety">Safety</a>
-              <a href="#drivers">For drivers</a>
-              <a href="#faq">Questions</a>
->>>>>>> 3a45710 (making very good progress so far)
             </div>
             <Link href="/login" className="l-login">
               Log in
@@ -418,15 +391,12 @@ export default function Home() {
             <CookieSettingsButton className="l-footer-btn" />
           </div>
         </div>
-<<<<<<< HEAD
         <p className="text-sm text-gray-700 space-x-4">
           <Link href="/terms" className="btn-shine inline-flex items-center justify-center gap-2 bg-white text-indigo-800 font-bold rounded-2xl px-6 py-3.5 active:scale-95">Terms</Link>
           <Link href="/privacy" className="btn-shine inline-flex items-center justify-center gap-2 bg-white text-indigo-800 font-bold rounded-2xl px-6 py-3.5 active:scale-95">Privacy</Link>
         </p>
         <WhatsAppButton />
         <CookieSettingsButton />
-=======
->>>>>>> 3a45710 (making very good progress so far)
       </footer>
 
       <WhatsAppButton />
