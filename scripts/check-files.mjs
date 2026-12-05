@@ -62,6 +62,9 @@ for (const dir of ["app", "components", "lib"]) {
     if (/import\s+\w+\s+from\s+["']web-push["']/.test(src)) {
       add(rel, 'web-push has no default export. Use: import * as webpush from "web-push"');
     }
+        if (/<(Link|a)\b[^>]*>\s*<Brand\b/.test(src)) {
+      add(rel, "Brand already renders a link to the home page. Do not wrap it in another <Link> or <a>.");
+    }
   }
 }
 

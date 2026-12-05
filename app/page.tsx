@@ -1,6 +1,10 @@
+import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
+import "./landing.css";
 import AutoRedirect from "@/components/AutoRedirect";
 import Brand from "@/components/Brand";
+<<<<<<< HEAD
 import PlateBadge from "@/components/PlateBadge";
 import JobTracker from "@/components/JobTracker";
 import { Icon, Tile } from "@/components/AdminUI";
@@ -11,32 +15,83 @@ import { BRAND, DESCRIPTION, SITE, WHATSAPP } from "@/lib/site";
 import CookieSettingsButton from "@/components/CookieSettingsButton";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
+=======
+import CookieSettingsButton from "@/components/CookieSettingsButton";
+import JsonLd from "@/components/JsonLd";
+import WhatsAppButton from "@/components/WhatsAppButton";
+import LandingIcon, { type LandingIconName } from "@/components/landing/Icon";
+import { DriverBandScene, HeroScene } from "@/components/landing/Art";
+import { PHOTOS } from "@/lib/landingImages";
+import { BRAND, DESCRIPTION, SITE, WHATSAPP } from "@/lib/site";
+>>>>>>> 3a45710 (making very good progress so far)
 
-const FEATURES = [
-  { icon: "verify", color: "#6366f1", title: "Verified drivers", text: "ID and licence checked" },
-  { icon: "wallet", color: "#10b981", title: "Pay with M-Pesa", text: "Secure, in the app" },
-  { icon: "pin", color: "#0ea5e9", title: "Live tracking", text: "See your driver arrive" },
-];
+export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+const SERVICES = ["Airport transfers", "Weddings and events", "Business trips", "Everyday errands"];
 
 const STEPS = [
-  { icon: "list", title: "Tell us the task", text: "Airport transfer, wedding, business trip or an errand. Choose Now or Later." },
-  { icon: "car", title: "A driver accepts", text: "Verified drivers near you see your request. You see their name, rating and car plate." },
-  { icon: "wallet", title: "Pay and go", text: "Pay securely in the app. The driver starts once your payment is confirmed." },
+  {
+    title: "Tell us where you are going",
+    text: "Choose your task, your pickup place and your destination, and whether you need a driver now or later. The price is shown before you book.",
+  },
+  {
+    title: "A verified driver accepts",
+    text: "Drivers near you see your request. You see their name, photo, rating and the plate of the car to look for.",
+  },
+  {
+    title: "Pay, share your code, go",
+    text: "Pay with M-Pesa in the app. When your driver arrives, tell them your start code, and the trip begins.",
+  },
 ];
 
-const SAFETY = [
-  { icon: "idcard", title: "Documents checked", text: "Every driver uploads an ID and driving licence that we review before they can go online." },
-  { icon: "car", title: "Verified vehicles", text: "Car plates are checked against the logbook, so you know which car to look for." },
-  { icon: "lock", title: "Safe payments", text: "Pay only through the app, never in cash on the road." },
+const SAFETY: { icon: LandingIconName; title: string; text: string }[] = [
+  { icon: "id", title: "Drivers are checked first", text: "Every driver uploads an ID and a driving licence that our team reviews before they can go online." },
+  { icon: "car", title: "Verified vehicles", text: "For drivers who bring a car, we check the logbook, insurance and inspection, and show a green tick beside the plate." },
+  { icon: "lock", title: "Only the right driver can start", text: "You get a four-digit start code. The trip only begins when your driver enters it, so you know you are with the right person." },
+  { icon: "shield", title: "Help when you need it", text: "A safety button in every trip shares your details and alerts our team. In an emergency, call 999 or 112 first." },
 ];
 
-const PERKS = ["Keep most of every fare", "Weekly payouts to your M-Pesa", "Jobs near you, on your schedule", "Build your reputation with ratings"];
+const PERKS = ["Keep most of every fare", "Weekly M-Pesa payouts", "Jobs near you, on your schedule", "Build your reputation with ratings"];
+
+const FAQ = [
+  {
+    q: "How do I pay?",
+    a: "In the app, with M-Pesa. After a driver accepts your request, you confirm with an M-Pesa prompt on your phone. Please never pay a driver in cash or outside the app.",
+  },
+  {
+    q: "What does it cost?",
+    a: "The price is based on the distance of your trip, and you see it before you request a driver.",
+  },
+  {
+    q: "Can I book for later?",
+    a: "Yes. Choose Later and pick a date and time at least one hour ahead. Drivers can accept ahead of time, and yours starts at the booked time.",
+  },
+  {
+    q: "Do I need my own car?",
+    a: "No. Choose a driver who brings a car. Or, if you own a verified car, you can have a driver drive yours.",
+  },
+  {
+    q: "How are drivers checked?",
+    a: "Every driver uploads an ID and a driving licence that our team reviews before they can go online. Drivers who bring a car also have their vehicle documents checked, and a green tick shows beside a verified plate.",
+  },
+  {
+    q: "What if my driver is late?",
+    a: "If your driver has not arrived within the time shown in the app after your booked time, you can cancel for a full refund.",
+  },
+];
 
 export default function Home() {
   return (
-    <main className="min-h-screen overflow-x-hidden text-gray-900" style={{ background: "var(--bg)" }}>
+    <main id="main" className="landing">
+      <a href="#how" className="l-skip">
+        Skip to content
+      </a>
       <AutoRedirect />
+<<<<<<< HEAD
             <JsonLd
+=======
+      <JsonLd
+>>>>>>> 3a45710 (making very good progress so far)
         data={{
           "@context": "https://schema.org",
           "@type": "Organization",
@@ -50,6 +105,7 @@ export default function Home() {
             : {}),
         }}
       />
+<<<<<<< HEAD
       <section className="relative overflow-hidden px-4 pt-5 pb-16">
         <div className="aurora pointer-events-none" />
         <div className="relative z-10 max-w-2xl mx-auto">
@@ -68,137 +124,312 @@ export default function Home() {
                 </span>
                 Hire a driver in minutes
               </span>
+=======
+
+      <header className="l-header">
+        <div className="l-wrap l-header-in">
+          <Brand />
+          <nav aria-label="Main" style={{ display: "flex", alignItems: "center", gap: "1.75rem" }}>
+            <div className="l-nav">
+              <a href="#how">How it works</a>
+              <a href="#safety">Safety</a>
+              <a href="#drivers">For drivers</a>
+              <a href="#faq">Questions</a>
+>>>>>>> 3a45710 (making very good progress so far)
             </div>
-            <h1 className="text-4xl sm:text-5xl font-extrabold leading-[1.1] tracking-tight">
-              Hire a <span className="gradient-text">trusted driver</span> for any task or occasion
+            <Link href="/login" className="l-login">
+              Log in
+              <LandingIcon name="arrow" size={16} />
+            </Link>
+          </nav>
+        </div>
+      </header>
+
+      <section className="l-hero">
+        <div className="l-wrap l-hero-grid">
+          <div>
+            <span className="l-kicker">
+              <span className="l-kicker-dot">
+                <LandingIcon name="bolt" size={14} />
+              </span>
+              Nairobi&apos;s on-demand driver network
+            </span>
+            <h1 className="l-h1">
+              Hire a <span className="l-grad">trusted driver</span> in Nairobi
             </h1>
-            <p className="text-lg text-gray-700 max-w-md mx-auto">
-              A few hours, a wedding, or a trip across town. Book a verified driver near you.
+            <p className="l-lead">
+              Book a verified driver for the airport, a wedding, a business trip or a busy day across town. Now or later, in a few taps.
             </p>
-            <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
-              <Link href="/login?mode=signup&role=customer" className="btn-shine grad-bg inline-flex items-center justify-center gap-2 text-white font-bold rounded-2xl px-6 py-4 shadow-xl active:scale-95">
-                <Icon name="car" className="w-5 h-5" />
+            <div className="l-cta-row">
+              <Link href="/login?mode=signup&role=customer" className="l-btn l-btn-primary">
+                <LandingIcon name="car" />
                 Hire a driver
+                <LandingIcon name="arrow" />
               </Link>
-              <Link href="/login?mode=signup&role=driver" className="glass inline-flex items-center justify-center gap-2 font-bold rounded-2xl px-6 py-4 active:scale-95">
-                <Icon name="key" className="w-5 h-5" />
+              <Link href="/login?mode=signup&role=driver" className="l-btn l-btn-ghost">
                 Become a driver
               </Link>
             </div>
+            <ul className="l-trust">
+              <li>
+                <LandingIcon name="check" size={18} />
+                Price shown before you book
+              </li>
+              <li>
+                <LandingIcon name="check" size={18} />
+                Pay with M-Pesa in the app
+              </li>
+              <li>
+                <LandingIcon name="check" size={18} />
+                Book now or later
+              </li>
+            </ul>
           </div>
 
-          <div className="mt-12 anim-rise" style={{ animationDelay: "0.5s" }}>
-            <div className="float mx-auto max-w-xs bg-white rounded-3xl shadow-2xl overflow-hidden text-left">
-              <div className="h-1.5 grad-bg" />
-              <div className="p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="font-bold">Airport transfer</p>
-                  <span className="rounded-full px-2.5 py-1 text-xs font-bold" style={{ background: "color-mix(in srgb, #2563eb 14%, var(--surface))", color: "#2563eb" }}>
-                    Accepted
+          <div className="l-visual">
+            <div className="l-scene">
+              {PHOTOS.hero ? (
+                <div className="l-photo">
+                  <Image
+                    src={PHOTOS.hero}
+                    alt="A KEY AND GO driver welcoming a passenger beside a car in Nairobi"
+                    fill
+                    priority
+                    sizes="(max-width: 1024px) 92vw, 560px"
+                    style={{ objectFit: "cover" }}
+                  />
+                </div>
+              ) : (
+                <HeroScene />
+              )}
+
+              <div className="l-card l-card-pay l-bob">
+                <span className="l-ico" style={{ width: "2.25rem", height: "2.25rem", borderRadius: "0.8rem" }}>
+                  <LandingIcon name="wallet" size={18} />
+                </span>
+                <span>
+                  <small>Payment</small>
+                  <strong>M-Pesa secured</strong>
+                </span>
+              </div>
+
+              <div className="l-card l-card-driver">
+                <div style={{ display: "flex", alignItems: "center", gap: "0.7rem" }}>
+                  <span className="l-avatar">JM</span>
+                  <span style={{ minWidth: 0 }}>
+                    <small>Your driver</small>
+                    <strong>James M.</strong>
+                  </span>
+                  <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "0.25rem", fontWeight: 800 }}>
+                    <LandingIcon name="star" size={15} className="l-star" />
+                    4.9
                   </span>
                 </div>
-                <JobTracker status="accepted" paid />
-                <div className="flex items-center gap-3 rounded-xl border border-indigo-100 p-3 stagger">
-                  <span className="w-10 h-10 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">J</span>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-700">Your driver</p>
-                    <p className="text-sm font-semibold">James M.</p>
-                  </div>
-                  <PlateBadge plate="KDA123A" small verified />
+                <div className="l-card-sep">
+                  <span>8 min away</span>
+                  <span className="l-plate">KDA 123A</span>
                 </div>
               </div>
             </div>
-            <p className="text-center text-xs text-gray-700 mt-3">A preview of the app</p>
+            <p className="l-caption">{PHOTOS.hero ? "An example of a booking" : "Illustration. The driver and plate are an example."}</p>
           </div>
         </div>
       </section>
 
-      <section className="px-4 -mt-4 pb-6 max-w-3xl mx-auto">
-        <div className="grid grid-cols-3 gap-3">
-          {FEATURES.map((f) => (
-            <div key={f.title} className="lift bg-white rounded-2xl shadow p-3 text-center space-y-2">
-              <div className="flex justify-center">
-                <Tile name={f.icon} color={f.color} />
-              </div>
-              <p className="text-sm font-bold leading-tight">{f.title}</p>
-              <p className="text-xs text-gray-700">{f.text}</p>
+      <section aria-label="What you can book" className="l-strip">
+        <div className="l-wrap l-strip-in">
+          <p className="l-strip-label">Made for your day</p>
+          {SERVICES.map((s) => (
+            <div key={s} className="l-strip-item">
+              {s}
             </div>
           ))}
         </div>
       </section>
 
-      <section className="px-4 py-12 max-w-3xl mx-auto">
-        <h2 className="text-2xl font-extrabold tracking-tight text-center">How it works</h2>
-        <p className="text-sm text-gray-700 text-center mt-1 mb-8">Three steps from request to arrival</p>
-        <div className="grid gap-4 sm:grid-cols-3">
-          {STEPS.map((s, i) => (
-            <div key={s.title} className="lift bg-white rounded-2xl shadow p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <Tile name={s.icon} color="#6366f1" size="w-11 h-11" />
-                <span className="text-3xl font-extrabold text-indigo-100">{i + 1}</span>
-              </div>
-              <h3 className="font-bold">{s.title}</h3>
-              <p className="text-sm text-gray-700">{s.text}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="px-4 py-8 max-w-2xl mx-auto">
-        <div className="bg-white rounded-3xl shadow-lg p-6 space-y-5">
+      <section id="how" className="l-section">
+        <div className="l-wrap l-how">
           <div>
-            <h2 className="text-2xl font-extrabold tracking-tight">Safety first</h2>
-            <p className="text-sm text-gray-700">Trust is built into every trip.</p>
+            <p className="l-eyebrow">Simple by design</p>
+            <h2 className="l-h2">From request to road in three steps.</h2>
+            <p className="l-lead">No phone calls, no guessing the price, and no wondering who is coming. Everything stays in one place.</p>
+            <ol className="l-steps">
+              {STEPS.map((s, i) => (
+                <li key={s.title} className="l-step">
+                  <span className="l-step-n">{i + 1}</span>
+                  <div>
+                    <h3>{s.title}</h3>
+                    <p>{s.text}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
-          {SAFETY.map((s) => (
-            <div key={s.title} className="flex items-start gap-3">
-              <Tile name={s.icon} color="#10b981" />
-              <div>
-                <p className="font-bold">{s.title}</p>
-                <p className="text-sm text-gray-700">{s.text}</p>
+
+          <div className="l-preview" aria-hidden="true">
+            <div className="l-preview-bar" />
+            <div className="l-preview-body">
+              <div className="l-row">
+                <strong>Airport transfer</strong>
+                <span className="l-chip">Accepted</span>
+              </div>
+              <ol className="l-track">
+                <li className="on">Requested</li>
+                <li className="on">Accepted</li>
+                <li className="on">Paid</li>
+                <li>On trip</li>
+              </ol>
+              <div className="l-box">
+                <small>Your driver</small>
+                <div className="l-row">
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.7rem" }}>
+                    <span className="l-avatar">JM</span>
+                    <strong>James M.</strong>
+                  </div>
+                  <span className="l-plate">KDA 123A</span>
+                </div>
+              </div>
+              <div className="l-box">
+                <small>Your start code</small>
+                <div className="l-code">
+                  <span>4</span>
+                  <span>8</span>
+                  <span>2</span>
+                  <span>7</span>
+                </div>
               </div>
             </div>
-          ))}
+          </div>
         </div>
       </section>
 
-      <section className="px-4 py-10 max-w-2xl mx-auto">
-        <div
-          className="relative overflow-hidden rounded-3xl p-6 text-white shadow-xl sheen space-y-4"
-          style={{ background: "linear-gradient(135deg,#312e81 0%,#4338ca 50%,#0e7490 100%)" }}
-        >
-          <div>
-            <h2 className="text-yellow-400 text-2xl font-extrabold tracking-tight">Are you a driver?</h2>
-            <p className="text-sm text-white/85 mt-1">Sign up, upload your documents, get approved, and start earning near you.</p>
+      <section id="safety" className="l-section" style={{ paddingTop: 0 }}>
+        <div className="l-wrap">
+          <div className="l-safety">
+            <div className="l-safety-intro">
+              <span className="l-badge">
+                <LandingIcon name="shield" size={24} />
+              </span>
+              <p className="l-eyebrow" style={{ marginTop: "2.5rem" }}>
+                Safety, not shortcuts
+              </p>
+              <h2 className="l-h2" style={{ color: "#fff" }}>
+                Trust is built into every trip.
+              </h2>
+              <p>From the person behind the wheel to the way you pay, every detail is visible and checked.</p>
+            </div>
+            <div className="l-safety-list">
+              {SAFETY.map((s) => (
+                <div key={s.title} className="l-safety-item">
+                  <span className="l-ico">
+                    <LandingIcon name={s.icon} size={22} />
+                  </span>
+                  <div>
+                    <h3>{s.title}</h3>
+                    <p>{s.text}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
-          <ul className="grid gap-2">
-            {PERKS.map((p) => (
-              <li key={p} className="flex items-center gap-2.5 text-sm">
-                <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-                  <Icon name="tick" className="w-3 h-3" />
-                </span>
-                {p}
-              </li>
+        </div>
+      </section>
+
+      <section id="drivers" className="l-section" style={{ paddingTop: 0 }}>
+        <div className="l-wrap">
+          <div className="l-driver">
+            <div>
+              <p className="l-eyebrow">Drive on your terms</p>
+              <h2 className="l-h2">Turn your time behind the wheel into income.</h2>
+              <ul className="l-perks">
+                {PERKS.map((p) => (
+                  <li key={p}>
+                    <LandingIcon name="check" size={18} />
+                    {p}
+                  </li>
+                ))}
+              </ul>
+              <Link href="/login?mode=signup&role=driver" className="l-btn l-btn-light">
+                Start driving
+                <LandingIcon name="arrow" />
+              </Link>
+            </div>
+            {PHOTOS.drivers ? (
+              <div className="l-driver-photo">
+                <Image src={PHOTOS.drivers} alt="A KEY AND GO driver at the wheel" fill sizes="(max-width: 900px) 90vw, 420px" style={{ objectFit: "cover" }} />
+              </div>
+            ) : (
+              <div className="l-driver-art">
+                <DriverBandScene />
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section id="faq" className="l-section" style={{ paddingTop: 0 }}>
+        <div className="l-wrap">
+          <div className="l-center">
+            <p className="l-eyebrow">Good to know</p>
+            <h2 className="l-h2">Questions, answered.</h2>
+          </div>
+          <div className="l-faq">
+            {FAQ.map((f) => (
+              <details key={f.q}>
+                <summary>{f.q}</summary>
+                <p>{f.a}</p>
+              </details>
             ))}
-          </ul>
-          <Link href="/login?mode=signup&role=driver" className="btn-shine inline-flex items-center justify-center gap-2 bg-white text-indigo-800 font-bold rounded-2xl px-6 py-3.5 active:scale-95">
-            Join as a driver
-            <Icon name="chevron" className="w-4 h-4" />
-          </Link>
+          </div>
         </div>
       </section>
 
-      <footer className="px-4 py-8 text-center space-y-2">
-        <div className="flex justify-center">
-          <Brand size={32} />
+      <section className="l-section" style={{ paddingTop: 0 }}>
+        <div className="l-wrap">
+          <div className="l-final">
+            <h2 className="l-h2" style={{ marginTop: 0 }}>
+              Ready when you are.
+            </h2>
+            <p className="l-lead" style={{ marginInline: "auto" }}>
+              Create your free account and book your first driver in minutes.
+            </p>
+            <div className="l-cta-row">
+              <Link href="/login?mode=signup&role=customer" className="l-btn l-btn-primary">
+                <LandingIcon name="car" />
+                Hire a driver
+              </Link>
+              <Link href="/login" className="l-btn l-btn-ghost">
+                Log in
+              </Link>
+            </div>
+          </div>
         </div>
+      </section>
+
+      <footer className="l-footer">
+        <div className="l-wrap l-footer-in">
+          <Brand size={34} />
+          <p>Verified drivers. Secure payments. Easier days.</p>
+          <div className="l-footer-links">
+            <Link href="/terms">Terms</Link>
+            <Link href="/privacy">Privacy</Link>
+            <Link href="/privacy#cookies">Cookies</Link>
+            <Link href="/login">Log in</Link>
+            <CookieSettingsButton className="l-footer-btn" />
+          </div>
+        </div>
+<<<<<<< HEAD
         <p className="text-sm text-gray-700 space-x-4">
           <Link href="/terms" className="btn-shine inline-flex items-center justify-center gap-2 bg-white text-indigo-800 font-bold rounded-2xl px-6 py-3.5 active:scale-95">Terms</Link>
           <Link href="/privacy" className="btn-shine inline-flex items-center justify-center gap-2 bg-white text-indigo-800 font-bold rounded-2xl px-6 py-3.5 active:scale-95">Privacy</Link>
         </p>
         <WhatsAppButton />
         <CookieSettingsButton />
+=======
+>>>>>>> 3a45710 (making very good progress so far)
       </footer>
+
+      <WhatsAppButton />
     </main>
   );
 }
