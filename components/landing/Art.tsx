@@ -1,5 +1,5 @@
 // Flat illustrations of a car and a driver. All colours come from CSS variables (see app/landing.css),
-// so they follow the phone's light or dark setting. No images are downloaded.
+// so they follow the phone's light or dark setting. The movement is in app/motion.css. No images are downloaded.
 
 function Wheel({ cx }: { cx: number }) {
     return (
@@ -53,12 +53,17 @@ export function DriverShape() {
             <circle cx="-29" cy="-72" r="6.5" fill="#8d5524" />
             <path d="M-25 -78 L-25 -126 Q-25 -141 -10 -141 L10 -141 Q25 -141 25 -126 L25 -78 Z" className="a-jacket" />
             <path d="M-9 -141 L0 -124 L9 -141 Z" fill="#f8fafc" />
-            <path d="M20 -128 L42 -150 L44 -178" className="a-armline" />
-            <circle cx="44" cy="-184" r="7" fill="#8d5524" />
-            <g transform="translate(44 -202)" fill="none" stroke="#f59e0b" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="0" cy="-3" r="5" />
-                <path d="M0 2 V14 M0 9 H5 M0 13 H4" />
+
+            {/* The raised arm, hand and key move together */}
+            <g className="a-wave">
+                <path d="M20 -128 L42 -150 L44 -178" className="a-armline" />
+                <circle cx="44" cy="-184" r="7" fill="#8d5524" />
+                <g transform="translate(44 -202)" fill="none" stroke="#f59e0b" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="0" cy="-3" r="5" />
+                    <path d="M0 2 V14 M0 9 H5 M0 13 H4" />
+                </g>
             </g>
+
             <rect x="-5" y="-148" width="10" height="9" fill="#7a4a1d" />
             <circle cx="0" cy="-162" r="17" fill="#8d5524" />
             <path d="M-18 -164 Q-18 -182 0 -182 Q18 -182 18 -164 Q10 -173 0 -173 Q-10 -173 -18 -164 Z" fill="#1f1307" />
@@ -106,16 +111,20 @@ export function HeroScene() {
             <line x1="0" y1="548" x2="560" y2="548" className="a-lane" strokeDasharray="30 22" />
 
             <path d="M278 352 C 290 282 384 290 400 216" className="a-route" />
-            <path
-                d="M400 214 C 400 214 372 184 372 164 A28 28 0 1 1 428 164 C 428 184 400 214 400 214 Z"
-                fill="#f59e0b"
-                stroke="#ffffff"
-                strokeWidth="3"
-            />
-            <circle cx="400" cy="164" r="10" fill="#ffffff" />
+            <g className="a-pin">
+                <path
+                    d="M400 214 C 400 214 372 184 372 164 A28 28 0 1 1 428 164 C 428 184 400 214 400 214 Z"
+                    fill="#f59e0b"
+                    stroke="#ffffff"
+                    strokeWidth="3"
+                />
+                <circle cx="400" cy="164" r="10" fill="#ffffff" />
+            </g>
 
             <g transform="translate(110 348)">
-                <CarShape />
+                <g className="a-drive">
+                    <CarShape />
+                </g>
             </g>
             <g transform="translate(492 476)">
                 <DriverShape />
@@ -130,8 +139,10 @@ export function DriverBandScene() {
             <circle cx="352" cy="54" r="26" fill="#fbbf24" opacity="0.92" />
             <rect x="0" y="176" width="420" height="54" fill="rgba(15, 23, 42, 0.55)" />
             <line x1="0" y1="206" x2="420" y2="206" stroke="rgba(255,255,255,0.55)" strokeWidth="3" strokeDasharray="26 20" />
-            <g className="a-onband" transform="translate(46 48)">
-                <CarShape />
+            <g transform="translate(46 48)">
+                <g className="a-onband a-bandcar">
+                    <CarShape />
+                </g>
             </g>
         </svg>
     );

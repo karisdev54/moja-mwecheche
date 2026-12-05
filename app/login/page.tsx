@@ -36,9 +36,8 @@ function Field({
     <div>
       <div className="relative">
         <span
-          className={`absolute inset-y-0 left-0 w-12 flex items-center justify-center pointer-events-none ${
-            error ? "text-red-500" : "text-indigo-500"
-          }`}
+          className={`absolute inset-y-0 left-0 w-12 flex items-center justify-center pointer-events-none ${error ? "text-red-500" : "text-indigo-500"
+            }`}
         >
           <Icon name={icon} className="w-5 h-5" />
         </span>
@@ -252,22 +251,22 @@ function LoginForm() {
     const result =
       mode === "signup"
         ? await supabase.auth.signUp({
-            email: cleanEmail,
-            password,
-            options: {
-              captchaToken: token,
-              data: {
-                full_name: cleanName(fullName),
-                role,
-                phone: phoneNorm,
-                has_car: car.has,
-                car_plate: car.has ? normalizePlate(car.plate) : null,
-                car_details: car.has ? car.details.trim() || null : null,
-                terms_version: TERMS_VERSION,
-              },
-              emailRedirectTo: `${window.location.origin}/dashboard`,
+          email: cleanEmail,
+          password,
+          options: {
+            captchaToken: token,
+            data: {
+              full_name: cleanName(fullName),
+              role,
+              phone: phoneNorm,
+              has_car: car.has,
+              car_plate: car.has ? normalizePlate(car.plate) : null,
+              car_details: car.has ? car.details.trim() || null : null,
+              terms_version: TERMS_VERSION,
             },
-          })
+            emailRedirectTo: `${window.location.origin}/dashboard`,
+          },
+        })
         : await supabase.auth.signInWithPassword({ email: cleanEmail, password, options: { captchaToken: token } });
     setLoading(false);
     rotateCaptcha();
@@ -392,9 +391,8 @@ function LoginForm() {
                   role="tab"
                   aria-selected={mode === m}
                   onClick={() => goTo(m)}
-                  className={`relative z-10 py-2.5 text-sm font-bold rounded-xl transition-colors ${
-                    mode === m ? "text-indigo-800" : "text-gray-700"
-                  }`}
+                  className={`relative z-10 py-2.5 text-sm font-bold rounded-xl transition-colors ${mode === m ? "text-indigo-800" : "text-gray-700"
+                    }`}
                 >
                   {m === "login" ? "Log in" : "Sign up"}
                 </button>
@@ -436,11 +434,10 @@ function LoginForm() {
                         key={o.v}
                         type="button"
                         onClick={() => setRole(o.v)}
-                        className={`rounded-2xl border-2 p-3 text-sm font-bold flex flex-col items-center gap-1 transition-all active:scale-95 ${
-                          on
+                        className={`rounded-2xl border-2 p-3 text-sm font-bold flex flex-col items-center gap-1 transition-all active:scale-95 ${on
                             ? "border-indigo-600 bg-indigo-600 text-white shadow-lg"
                             : "border-indigo-200 bg-white text-gray-900"
-                        }`}
+                          }`}
                       >
                         <Icon name={o.icon} className="w-6 h-6" />
                         {o.label}
@@ -570,8 +567,10 @@ function LoginForm() {
                     }}
                   />
                   <span>
-                    I agree to the <Link href="/terms" className="underline font-semibold">Terms</Link> and{" "}
-                    <Link href="/privacy" className="underline font-semibold">Privacy Policy</Link>
+                    I agree to the{" "}
+                    <Link href="/terms" target="_blank" rel="noopener noreferrer" className="underline font-semibold">Terms</Link> and{" "}
+                    <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="underline font-semibold">Privacy Policy</Link>
+                    <span className="block text-xs text-gray-700 font-normal">They open in a new tab, so you keep what you typed.</span>
                   </span>
                 </label>
                 {errs.agree && <p className="text-xs text-red-600 font-semibold mt-1">{errs.agree}</p>}

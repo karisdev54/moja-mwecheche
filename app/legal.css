@@ -1,0 +1,85 @@
+/* Terms and Privacy pages. Colours come from the app's theme variables, so they follow light, dark and the phone's setting. */
+
+.legal-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding-top: env(safe-area-inset-top, 0px);
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid transparent;
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.legal-bar.is-scrolled {
+  border-bottom-color: color-mix(in srgb, var(--heading) 14%, transparent);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.09);
+}
+
+.legal-back {
+  display: flex;
+  width: 2.6rem;
+  height: 2.6rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--heading);
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--heading) 16%, transparent);
+  transition: transform 0.18s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+.legal-back:active { transform: scale(0.9); }
+
+.legal-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  height: 3px;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: linear-gradient(90deg, #4338ca, #0e7490);
+  will-change: transform;
+}
+
+.legal-top {
+  position: fixed;
+  right: 1rem;
+  bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  display: flex;
+  width: 3rem;
+  height: 3rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: #fff;
+  background: linear-gradient(135deg, #4338ca, #0e7490);
+  box-shadow: 0 12px 28px rgba(67, 56, 202, 0.35);
+  opacity: 0;
+  transform: translateY(14px) scale(0.9);
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.legal-top.on { opacity: 1; transform: none; pointer-events: auto; }
+.legal-top:active { transform: scale(0.92); }
+
+.legal-flash { animation: legal-flash 1.4s ease; }
+@keyframes legal-flash {
+  0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+  25% { box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.45); }
+  100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .legal-hero { animation: l-rise 0.55s both cubic-bezier(0.2, 0.7, 0.2, 1); }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .legal-back:hover { transform: translateX(-2px); box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12); }
+  .legal-back:active { transform: scale(0.9); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .legal-flash { animation: none; }
+}

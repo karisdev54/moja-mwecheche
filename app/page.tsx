@@ -1,21 +1,24 @@
+import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import "./landing.css";
+import "./motion.css";
 import AutoRedirect from "@/components/AutoRedirect";
 import Brand from "@/components/Brand";
-import PlateBadge from "@/components/PlateBadge";
-import JobTracker from "@/components/JobTracker";
-import { Icon, Tile } from "@/components/AdminUI";
-
+import CookieSettingsButton from "@/components/CookieSettingsButton";
 import JsonLd from "@/components/JsonLd";
 import WhatsAppButton from "@/components/WhatsAppButton";
+import LandingIcon, { type LandingIconName } from "@/components/landing/Icon";
+import ScrollReveal from "@/components/landing/ScrollReveal";
+import { DriverBandScene, HeroScene } from "@/components/landing/Art";
+import { PHOTOS } from "@/lib/landingImages";
 import { BRAND, DESCRIPTION, SITE, WHATSAPP } from "@/lib/site";
-import CookieSettingsButton from "@/components/CookieSettingsButton";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
-
+// A delay for the scroll reveal, so a group of things arrives one after another
+const d = (ms: number) => ({ "--d": `${ms}ms` }) as CSSProperties;
 
 const SERVICES = ["Airport transfers", "Weddings and events", "Business trips", "Everyday errands"];
 
@@ -77,6 +80,7 @@ export default function Home() {
         Skip to content
       </a>
       <AutoRedirect />
+      <ScrollReveal />
       <JsonLd
         data={{
           "@context": "https://schema.org",
@@ -91,24 +95,16 @@ export default function Home() {
             : {}),
         }}
       />
-      <section className="relative overflow-hidden px-4 pt-5 pb-16">
-        <div className="aurora pointer-events-none" />
-        <div className="relative z-10 max-w-2xl mx-auto">
-          <header className="flex items-center justify-between">
-            <Brand />
-            <Link href="/login" className="glass inline-flex items-center rounded-full px-4 py-2 text-sm font-bold active:scale-95">
-              Log in
-            </Link>
-          </header>
 
-          <div className="stagger text-center pt-12 space-y-5">
-            <div>
-              <span className="glass inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-bold">
-                <span className="text-indigo-600">
-                  <Icon name="bolt" className="w-3.5 h-3.5" />
-                </span>
-                Hire a driver in minutes
-              </span>
+      <header className="l-header" data-sticky>
+        <div className="l-wrap l-header-in">
+          <Brand />
+          <nav aria-label="Main" style={{ display: "flex", alignItems: "center", gap: "1.75rem" }}>
+            <div className="l-nav">
+              <a href="#how">How it works</a>
+              <a href="#safety">Safety</a>
+              <a href="#drivers">For drivers</a>
+              <a href="#faq">Questions</a>
             </div>
             <Link href="/login" className="l-login">
               Log in
@@ -176,7 +172,7 @@ export default function Home() {
                 <HeroScene />
               )}
 
-              <div className="l-card l-card-pay l-bob">
+              <div className="l-card l-card-pay">
                 <span className="l-ico" style={{ width: "2.25rem", height: "2.25rem", borderRadius: "0.8rem" }}>
                   <LandingIcon name="wallet" size={18} />
                 </span>
@@ -212,8 +208,8 @@ export default function Home() {
       <section aria-label="What you can book" className="l-strip">
         <div className="l-wrap l-strip-in">
           <p className="l-strip-label">Made for your day</p>
-          {SERVICES.map((s) => (
-            <div key={s} className="l-strip-item">
+          {SERVICES.map((s, i) => (
+            <div key={s} className="l-strip-item" data-reveal style={d(i * 90)}>
               {s}
             </div>
           ))}
@@ -223,12 +219,14 @@ export default function Home() {
       <section id="how" className="l-section">
         <div className="l-wrap l-how">
           <div>
-            <p className="l-eyebrow">Simple by design</p>
-            <h2 className="l-h2">From request to road in three steps.</h2>
-            <p className="l-lead">No phone calls, no guessing the price, and no wondering who is coming. Everything stays in one place.</p>
+            <div data-reveal>
+              <p className="l-eyebrow">Simple by design</p>
+              <h2 className="l-h2">From request to road in three steps.</h2>
+              <p className="l-lead">No phone calls, no guessing the price, and no wondering who is coming. Everything stays in one place.</p>
+            </div>
             <ol className="l-steps">
               {STEPS.map((s, i) => (
-                <li key={s.title} className="l-step">
+                <li key={s.title} className="l-step" data-reveal style={d(i * 120)}>
                   <span className="l-step-n">{i + 1}</span>
                   <div>
                     <h3>{s.title}</h3>
@@ -239,7 +237,7 @@ export default function Home() {
             </ol>
           </div>
 
-          <div className="l-preview" aria-hidden="true">
+          <div className="l-preview" aria-hidden="true" data-reveal style={d(150)}>
             <div className="l-preview-bar" />
             <div className="l-preview-body">
               <div className="l-row">
@@ -279,7 +277,7 @@ export default function Home() {
       <section id="safety" className="l-section" style={{ paddingTop: 0 }}>
         <div className="l-wrap">
           <div className="l-safety">
-            <div className="l-safety-intro">
+            <div className="l-safety-intro" data-reveal>
               <span className="l-badge">
                 <LandingIcon name="shield" size={24} />
               </span>
@@ -292,8 +290,8 @@ export default function Home() {
               <p>From the person behind the wheel to the way you pay, every detail is visible and checked.</p>
             </div>
             <div className="l-safety-list">
-              {SAFETY.map((s) => (
-                <div key={s.title} className="l-safety-item">
+              {SAFETY.map((s, i) => (
+                <div key={s.title} className="l-safety-item" data-reveal style={d(i * 110)}>
                   <span className="l-ico">
                     <LandingIcon name={s.icon} size={22} />
                   </span>
@@ -310,7 +308,7 @@ export default function Home() {
 
       <section id="drivers" className="l-section" style={{ paddingTop: 0 }}>
         <div className="l-wrap">
-          <div className="l-driver">
+          <div className="l-driver" data-reveal>
             <div>
               <p className="l-eyebrow">Drive on your terms</p>
               <h2 className="l-h2">Turn your time behind the wheel into income.</h2>
@@ -342,13 +340,13 @@ export default function Home() {
 
       <section id="faq" className="l-section" style={{ paddingTop: 0 }}>
         <div className="l-wrap">
-          <div className="l-center">
+          <div className="l-center" data-reveal>
             <p className="l-eyebrow">Good to know</p>
             <h2 className="l-h2">Questions, answered.</h2>
           </div>
           <div className="l-faq">
-            {FAQ.map((f) => (
-              <details key={f.q}>
+            {FAQ.map((f, i) => (
+              <details key={f.q} data-reveal style={d(i * 70)}>
                 <summary>{f.q}</summary>
                 <p>{f.a}</p>
               </details>
@@ -359,7 +357,7 @@ export default function Home() {
 
       <section className="l-section" style={{ paddingTop: 0 }}>
         <div className="l-wrap">
-          <div className="l-final">
+          <div className="l-final" data-reveal>
             <h2 className="l-h2" style={{ marginTop: 0 }}>
               Ready when you are.
             </h2>
@@ -391,12 +389,6 @@ export default function Home() {
             <CookieSettingsButton className="l-footer-btn" />
           </div>
         </div>
-        <p className="text-sm text-gray-700 space-x-4">
-          <Link href="/terms" className="btn-shine inline-flex items-center justify-center gap-2 bg-white text-indigo-800 font-bold rounded-2xl px-6 py-3.5 active:scale-95">Terms</Link>
-          <Link href="/privacy" className="btn-shine inline-flex items-center justify-center gap-2 bg-white text-indigo-800 font-bold rounded-2xl px-6 py-3.5 active:scale-95">Privacy</Link>
-        </p>
-        <WhatsAppButton />
-        <CookieSettingsButton />
       </footer>
 
       <WhatsAppButton />
